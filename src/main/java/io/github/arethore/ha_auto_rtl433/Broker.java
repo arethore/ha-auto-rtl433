@@ -61,8 +61,8 @@ final class Broker implements AutoCloseable {
             owned.data.loadExistingEntities(Duration.ofSeconds(2));
             if (generation != version) return;
             owned.availability.publishOnline();
-            if (config.get().getMqtt().isReconfigExisting())
-                owned.data.reconfigureExisting(config.get().getRtl433().getWhitelist());
+            var current = config.get();
+            owned.data.reconfigureExisting(current.getRtl433().getWhitelist(), current.getMqtt().isReconfigExisting());
             synchronized (this) {
                 if (version == generation) active = owned;
             }
@@ -78,8 +78,8 @@ final class Broker implements AutoCloseable {
     void refresh(List<WhitelistEntry> devices) {
         supervisor.execute(() -> {
             Connection connection = active;
-            if (connection != null && connection.connected() && config.get().getMqtt().isReconfigExisting()) {
-                connection.data.reconfigureExisting(devices);
+            if (connection != null && connection.connected()) {
+                connection.data.reconfigureExisting(devices, config.get().getMqtt().isReconfigExisting());
             }
         });
     }
@@ -88,12 +88,27 @@ final class Broker implements AutoCloseable {
         Connection connection = active;
         if (connection == null || !connection.connected())
             return CompletableFuture.failedFuture(new IllegalStateException("MQTT unavailable"));
+        Config receivedConfig = config.get();
         var result = new CompletableFuture<Void>();
         try {
             connection.worker.execute(() -> {
                 try {
                     if (connection != active || !connection.connected()) throw new IllegalStateException("Disconnected");
-                    String topic = connection.data.ensureEntityConfig(device, entity);
+                    String topic;
+                    synchronized (connection.data) {
+                        Config current = config.get();
+                        WhitelistEntry target = device;
+                        Entity field = entity;
+                        if (receivedConfig != current) {
+                            // A reading may have waited in the queue while its output topic was edited.
+                            target = current.getRtl433().getWhitelist().stream()
+                                    .filter(d -> Bridge.deviceKey(device).equals(Bridge.deviceKey(d))).findFirst().orElseThrow();
+                            field = target.getAllEntities().stream()
+                                    .filter(e -> MqttService.identityKey(entity).equals(MqttService.identityKey(e)))
+                                    .findFirst().orElseThrow();
+                        }
+                        topic = connection.data.ensureEntityConfig(target, field);
+                    }
                     connection.data.publishState(topic, value).join();
                     result.complete(null);
                 } catch (RuntimeException e) { result.completeExceptionally(e); }

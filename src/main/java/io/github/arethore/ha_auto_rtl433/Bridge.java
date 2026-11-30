@@ -95,11 +95,6 @@ final class Bridge implements AutoCloseable {
     static String deviceKey(WhitelistEntry device) {
         return MqttService.sanitize(device.getModel()) + "_" + MqttService.sanitize(device.getHaId());
     }
-    static String attributeKey(WhitelistEntry.Entity entity) {
-        String rename = entity.getRename();
-        return MqttService.sanitize(rename == null || rename.isBlank() ? entity.getAttribute() : rename);
-    }
-
     synchronized void accept(ObjectNode frame) {
         String model = frame.path("model").asText(""), id = frame.path("id").asText("");
         if (model.isBlank() || id.isBlank()) return;
@@ -128,7 +123,7 @@ final class Bridge implements AutoCloseable {
                 catch (RuntimeException e) { LOG.warn("Conversion {}: {}", entity.getAttribute(), e.getMessage()); }
                 if (value == null) continue;
                 LOG.info("{} / {} = {}", device.getName(), entity.getAttribute(), value);
-                String key = attributeKey(entity);
+                String key = MqttService.identityKey(entity);
                 JsonNode previous = readings.path(key);
                 ObjectNode sample = readings.putObject(key);
                 sample.set("value", JSON.valueToTree(value));
@@ -187,7 +182,7 @@ final class Bridge implements AutoCloseable {
             var entities = row.putArray("entities");
             for (var entity : device.getAllEntities()) {
                 ObjectNode item = JSON.valueToTree(entity);
-                item.put("key", attributeKey(entity));
+                item.put("key", MqttService.identityKey(entity));
                 entities.add(item);
             }
             row.set("state", devices.path(deviceKey(device)).deepCopy());

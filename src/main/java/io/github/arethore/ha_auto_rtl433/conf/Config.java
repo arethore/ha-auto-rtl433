@@ -339,6 +339,7 @@ public class Config {
                 private String entityClass;
                 private String unit;
                 private String rename;
+                private String haKey;
                 private String valueTemplate;
                 private String conversion;
                 private Object onValue;
@@ -382,6 +383,14 @@ public class Config {
 
                 public void setUnit(String unit) {
                     this.unit = unit;
+                }
+
+                public String getHaKey() {
+                    return haKey;
+                }
+
+                public void setHaKey(String haKey) {
+                    this.haKey = haKey;
                 }
 
                 public String getRename() {

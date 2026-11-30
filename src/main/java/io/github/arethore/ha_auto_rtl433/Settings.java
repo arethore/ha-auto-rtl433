@@ -139,6 +139,8 @@ final class Settings {
         var availableClasses = bridge.file.get().availableEntityClasses();
         if (entities.size() < oldEntities.size()) throw new IllegalArgumentException("Missing existing entity");
         Set<String> keys = new HashSet<>();
+        Set<String> identityKeys = new HashSet<>();
+        Map<Integer, String> pinnedKeys = new HashMap<>();
         List<Integer> changed = new ArrayList<>();
         boolean nameChanged = editing && !Objects.equals(devices.get(index).getName(), body.path("name").asText());
         for (int j = 0; j < entities.size(); j++) {
@@ -154,19 +156,22 @@ final class Settings {
                         && !availableClasses.getOrDefault(type, List.of()).contains(name.asText())))
                     throw new IllegalArgumentException("Choose a device class listed for " + type);
             }
-            String rename = entity.path("rename").asText("");
-            String key = MqttService.sanitize(rename.isBlank() ? attribute : rename);
+            var old = j < oldEntities.size() ? oldEntities.get(j) : null;
+            String rename = entity.has("rename") || old == null ? entity.path("rename").asText("") : old.getRename();
+            String key = MqttService.outputKey(attribute, rename);
             if (key.isBlank() || !keys.add(key)) throw new IllegalArgumentException("Empty or duplicate entity key");
+            String haKey = old == null ? key : MqttService.identityKey(old);
+            if (!identityKeys.add(haKey)) throw new IllegalArgumentException("Home Assistant entity key already in use: " + haKey);
+            if (old != null && old.getHaKey() == null && !haKey.equals(key)) pinnedKeys.put(j, haKey);
             String formula = entity.path("conversion").asText("");
             if (!formula.isBlank()) try { Conversion.compile(formula); }
             catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid conversion: " + ex.getMessage()); }
-            if (j < oldEntities.size()) {
-                var old = oldEntities.get(j);
-                if (!old.getType().equals(type) || !Bridge.attributeKey(old).equals(key))
-                    throw new IllegalArgumentException("Keep the Home Assistant identity of existing entities");
+            if (old != null) {
+                if (!old.getType().equals(type))
+                    throw new IllegalArgumentException("Keep the Home Assistant type of existing entities");
                 JsonNode original = Bridge.JSON.valueToTree(old);
-                if (nameChanged || ENTITY_FIELDS.keySet().stream().anyMatch(k -> !Objects.equals(original.get(k),
-                        entity.has(k) ? entity.get(k) : Bridge.JSON.nullNode()))) changed.add(j);
+                if (nameChanged || ENTITY_FIELDS.keySet().stream().anyMatch(k ->
+                        entity.has(k) && !Objects.equals(original.get(k), entity.get(k)))) changed.add(j);
             }
         }
         save(e -> {
@@ -177,6 +182,7 @@ final class Settings {
             }
             e.set(required(body,"name"), "rtl433", "whitelist", index, "name");
             for (int j = 0; j < entities.size(); j++) {
+                if (pinnedKeys.containsKey(j)) e.set(pinnedKeys.get(j), "rtl433","whitelist",index,"entities",j,"haKey");
                 JsonNode item = entities.get(j);
                 JsonNode original = j < oldEntities.size() ? Bridge.JSON.valueToTree(oldEntities.get(j)) : Bridge.JSON.nullNode();
                 for (var field : ENTITY_FIELDS.entrySet()) {
@@ -188,7 +194,7 @@ final class Settings {
                 }
             }
         });
-        if (!changed.isEmpty() && bridge.file.get().getMqtt().isReconfigExisting()) {
+        if (!changed.isEmpty()) {
             var current = bridge.file.get().getRtl433().getWhitelist().get(index);
             var subset = new WhitelistEntry();
             subset.setModel(current.getModel()); subset.setHaId(current.getHaId()); subset.setName(current.getName());

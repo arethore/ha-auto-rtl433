@@ -29,12 +29,10 @@ public class MqttServiceTest {
             entity.setEntityClass("temperature");
             entity.setUnit("°C");
 
-            MqttService.EntityIdentifiers identifiers = new MqttService.EntityIdentifiers(
-                    "sensor",
-                    "esperanza_ews_001_temperature",
-                    "esperanza_ews_001",
-                    "temperature",
-                    "rtl_433/devices/esperanza_ews_001/temperature/state");
+            var deviceEntry = new Config.Rtl433.WhitelistEntry();
+            deviceEntry.setModel("Esperanza-EWS");
+            deviceEntry.setHaId("001");
+            var identifiers = MqttService.resolveIdentifiers(deviceEntry, entity);
 
             ObjectNode payload = service.buildDiscoveryPayload(entity, identifiers, "Esperanza", "EWS",
                     "Fridge Thermometer", "Temperature");
@@ -43,6 +41,12 @@ public class MqttServiceTest {
             assertEquals("Temperature", payload.get("name").asText());
             assertEquals("esperanza_ews_001_temperature", payload.get("unique_id").asText());
             assertEquals("rtl_433/devices/esperanza_ews_001/temperature/state", payload.get("state_topic").asText());
+            entity.setHaKey(MqttService.identityKey(entity));
+            entity.setRename("Outdoor temperature");
+            var renamed = service.buildDiscoveryPayload(entity, MqttService.resolveIdentifiers(deviceEntry, entity),
+                    "Esperanza", "EWS", "Fridge Thermometer", "Temperature");
+            assertEquals(payload.get("unique_id"), renamed.get("unique_id"));
+            assertEquals("rtl_433/devices/esperanza_ews_001/outdoor_temperature/state", renamed.get("state_topic").asText());
             assertEquals("rtl_433/service/status", payload.get("availability_topic").asText());
             assertEquals("temperature", payload.get("device_class").asText());
 

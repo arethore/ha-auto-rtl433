@@ -50,9 +50,9 @@ Choose **Add to whitelist**, select the fields and save. Append another sample t
 
 ### Edit a registered sensor
 
-Choose **Sensors → Edit sensor**, or **Edit sensor** on a known row in **Traffic**. Expand an entity to edit its name, source attribute, class, unit, conversion or binary settings. Use **Add from this frame** to select additional received attributes, or add an attribute manually. The conversion preview uses the raw frame shown in Traffic or the last frame received for the registered radio ID. A test value can be entered at any time.
+Choose **Sensors → Edit sensor**, or **Edit sensor** on a known row in **Traffic**. Expand an entity to edit its name, source attribute, output key, class, unit, conversion or binary settings. Use **Add from this frame** to select additional received attributes, or add an attribute manually. The conversion preview uses the raw frame shown in Traffic or the last frame received for the registered radio ID. A test value can be entered at any time.
 
-**Save sensor** writes the declaration to the YAML file and applies it to incoming frames. Changing the source attribute keeps the existing output key and Home Assistant identity. With `reconfigExisting` enabled, edited metadata is also published to Home Assistant.
+**Save sensor** writes the declaration to the YAML file and applies it to incoming frames. Editing **Output key (rename)** changes the MQTT state topic. Clear the field to use the source attribute. The GUI preserves the Home Assistant unique ID and the last local reading. If MQTT is offline, discovery switches to the saved topic on reconnect. With `reconfigExisting` enabled, edited metadata is also published to Home Assistant.
 
 ## MQTT discovery
 
@@ -130,7 +130,8 @@ For every entry in `rtl433.whitelist` you can describe one or more entities with
 | Field                    | Description                                                                                                                                                                                                |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `attribute`              | Name of the rtl_433 field to extract from the JSON payload.                                                                                                                                                |
-| `rename`                 | Optional output key used in the MQTT state topic and HA unique ID. Defaults to `attribute`. For example, read `temperature_F`, convert to Celsius, and use `temperature_C` as the output key.                                         |
+| `haKey`                  | Written by the GUI when an existing output key changes. Preserves the original Home Assistant identity across edits and restarts. |
+| `rename`                 | Optional output key used in the MQTT state topic. Its initial value also determines the HA unique ID. Defaults to `attribute`. For example, read `temperature_F`, convert to Celsius, and use `temperature_C` as the output key.                                         |
 | `name`                   | Friendly name that appears in Home Assistant.                                                                                                                                                              |
 | `type`                   | Home Assistant component type (`sensor`, `binary_sensor`, …).                                                                                                                                              |
 | `class`                  | Optional Home Assistant `device_class`.                                                                                                                                                                    |

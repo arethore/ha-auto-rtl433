@@ -533,13 +533,12 @@ function addEntity(entity, selected, existing = false) {
       label,
       ["onValue", "offValue"].includes(key) && value != null ? JSON.stringify(value) : value,
     );
-    inputs[key].readOnly = existing && key === "rename";
   }
   inputs.rename.parentElement.append(
     text(
       "small",
       existing
-        ? "This output key preserves the existing Home Assistant identity."
+        ? "Changes the MQTT state topic. Leave blank to use the attribute. Your Home Assistant ID stays the same."
         : "Optional MQTT key and part of the HA unique ID. Defaults to the attribute.",
     ),
   );
@@ -554,9 +553,16 @@ function addEntity(entity, selected, existing = false) {
   }
   fillClasses(existing ? entity.entityClass : suggestedClass(entity.attribute, inputs.type.value));
   if (existing && !entity.rename) {
+    let outputEdited = false;
+    inputs.rename.oninput = () => {
+      outputEdited = true;
+    };
     inputs.rename.placeholder = entity.attribute;
     inputs.attribute.oninput = () => {
-      inputs.rename.value = inputs.attribute.value.trim() === entity.attribute ? "" : entity.attribute;
+      inputs.rename.placeholder = inputs.attribute.value.trim();
+      if (!outputEdited) {
+        inputs.rename.value = inputs.attribute.value.trim() === entity.attribute ? "" : entity.attribute;
+      }
     };
   } else if (!existing) {
     let typeChosen = false;

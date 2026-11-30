@@ -144,6 +144,47 @@ public class AdminFlowTest {
     }
 
     @Test
+    public void editsAndClearsOutputKeyWithoutLosingLegacyReadingOrIdentity() throws Exception {
+        Path path = temp.newFile("rename.yaml").toPath();
+        Files.writeString(path, """
+            rtl433:
+              whitelist:
+                - {model: Nexus-T, haId: '82', rtl433Id: '82', name: Salon,
+                   entities: [{attribute: battery_ok, type: binary_sensor}]}
+            """);
+        var device = json("""
+            {"index":0,"model":"Nexus-T","haId":"82","rtl433Id":"82","name":"Salon",
+             "entities":[{"attribute":"battery_ok","type":"binary_sensor","rename":"battery"}]}
+            """);
+        try (var bridge = new Bridge(new ConfigFile(path))) {
+            bridge.accept(json("{\"model\":\"Nexus-T\",\"id\":82,\"battery_ok\":1}"));
+            new Settings(bridge).update("device", device.put("revision", 0));
+        }
+        try (var bridge = new Bridge(new ConfigFile(path))) {
+            var settings = new Settings(bridge);
+            var row = bridge.snapshot().at("/devices/0");
+            assertEquals("battery", row.at("/entities/0/rename").asText());
+            assertEquals("battery_ok", row.at("/entities/0/haKey").asText());
+            assertEquals(1, row.at("/state/measurements/battery_ok/value").intValue());
+            var entity = (ObjectNode) device.at("/entities/0");
+            entity.put("rename", "power");
+            settings.update("device", device);
+            var conflicting = device.deepCopy().put("revision", 1);
+            conflicting.withArray("entities").addObject().put("type", "binary_sensor").put("attribute", "battery_ok");
+            try {
+                settings.update("device", conflicting);
+                fail("Duplicate stable identity");
+            } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("already in use")); }
+            entity.putNull("rename");
+            settings.update("device", device.put("revision", 1));
+            var saved = new ConfigFile(path).get().getRtl433().getWhitelist().get(0).getAllEntities().get(0);
+            assertNull(saved.getRename());
+            assertEquals("battery_ok", saved.getHaKey());
+            assertEquals("battery_ok", bridge.snapshot().at("/devices/0/entities/0/key").asText());
+        }
+    }
+
+    @Test
     public void scopesOptionalDeviceClassesByTypeAndKeepsExistingAssignments() throws Exception {
         Path path = temp.newFile("classes.yaml").toPath();
         Files.writeString(path, """
