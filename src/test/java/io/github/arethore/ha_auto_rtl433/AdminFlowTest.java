@@ -66,6 +66,47 @@ public class AdminFlowTest {
     }
 
     @Test
+    public void mergesPartialFramesForEditingAndStartsANewDocumentAfterRadioReplacement() throws Exception {
+        Path path = temp.newFile("partial-frames.yaml").toPath();
+        Files.writeString(path, """
+            rtl433:
+              whitelist:
+                - {model: LaCrosse-TX, haId: '69', rtl433Id: '69', name: Garden,
+                   entities: [{attribute: temperature_C, type: sensor}]}
+            """);
+        try (var bridge = new Bridge(new ConfigFile(path))) {
+            bridge.accept(json("""
+                {"model":"LaCrosse-TX","id":69,"temperature_C":12,"snr":19}
+                """));
+            var sample = bridge.snapshot().at("/devices/0/state/measurements/temperature_c");
+            bridge.accept(json("""
+                {"model":"LaCrosse-TX","id":69,"humidity":18,"snr":0}
+                """));
+            var state = bridge.snapshot().at("/devices/0/state");
+            assertEquals(json("""
+                {"model":"LaCrosse-TX","id":69,"temperature_C":12,"humidity":18,"snr":0}
+                """), state.get("frame"));
+            assertEquals(sample, state.at("/measurements/temperature_c"));
+        }
+        try (var bridge = new Bridge(new ConfigFile(path))) {
+            bridge.accept(json("""
+                {"model":"LaCrosse-TX","id":69,"temperature_C":0,"snr":null}
+                """));
+            assertEquals(json("""
+                {"model":"LaCrosse-TX","id":69,"temperature_C":0,"humidity":18,"snr":null}
+                """), bridge.snapshot().at("/devices/0/state/frame"));
+            new Settings(bridge).update("replace", json("""
+                {"revision":0,"index":0,"model":"LaCrosse-TX","haId":"69","rtl433Id":"72"}
+                """));
+            var replacement = json("""
+                {"model":"LaCrosse-TX","id":72,"humidity":42}
+                """);
+            bridge.accept(replacement);
+            assertEquals(replacement, bridge.snapshot().at("/devices/0/state/frame"));
+        }
+    }
+
+    @Test
     public void managesEntityTypesWithoutChangingExistingDiscoveries() throws Exception {
         Path path = temp.newFile("types.yaml").toPath();
         Files.writeString(path, """

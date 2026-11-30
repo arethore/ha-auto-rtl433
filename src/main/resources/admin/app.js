@@ -247,8 +247,13 @@ function listen() {
   source.onmessage = (event) => {
     if (source !== stream || paused) return;
     const { at, frame } = JSON.parse(event.data);
-    const key = JSON.stringify([frame.model, String(frame.id)]);
-    traffic.set(key, { at, frame, count: (traffic.get(key)?.count || 0) + 1 });
+    const key = JSON.stringify([String(frame.model).toLowerCase(), String(frame.id).toLowerCase()]);
+    const previous = traffic.get(key);
+    traffic.set(key, {
+      at,
+      frame: { ...previous?.frame, ...frame },
+      count: (previous?.count ?? 0) + 1,
+    });
     scheduleTraffic();
   };
 }
@@ -655,7 +660,7 @@ function openEditor(frame, index) {
   const available = Object.keys(frame || {}).filter(
     (key) => !["model", "id"].includes(key) && !registered.has(key),
   );
-  if (device && available.length) $("#fields").append(text("h3", "Add from this frame"));
+  if (device && available.length) $("#fields").append(text("h3", "Add observed attributes"));
   available.forEach((attribute) => addEntity({ attribute, name: attribute }, false));
   $("#editor").showModal();
 }
@@ -681,7 +686,7 @@ function openReplacement(frame) {
   const form = $("#replaceForm"),
     select = fields(form).target;
   form.querySelector(".formError").textContent = "";
-  $("#incoming").textContent = "Selected frame · " + frame.model + " · ID " + frame.id;
+  $("#incoming").textContent = frame.model + " · ID " + frame.id;
   select.replaceChildren(new Option("Select a sensor…", "", true, true));
   for (const groupName of ["Suggested models/ids", "All models/ids"]) {
     const group = document.createElement("optgroup");

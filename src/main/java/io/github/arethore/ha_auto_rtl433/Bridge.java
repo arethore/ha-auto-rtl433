@@ -111,7 +111,10 @@ final class Bridge implements AutoCloseable {
             LOG.debug("Received {} radio={} HA={}", model, id, device.getHaId());
             var state = devices.withObjectProperty(deviceKey(device));
             state.put("at", now);
-            state.set("frame", frame.deepCopy());
+            var observed = state.withObjectProperty("frame");
+            if (!id.equalsIgnoreCase(observed.path("id").asText()) ||
+                    !model.equalsIgnoreCase(observed.path("model").asText())) observed.removeAll();
+            observed.setAll(frame.deepCopy());
             for (String level : List.of("snr", "rssi", "noise")) state.set(level, frame.path(level).isMissingNode()
                     ? JSON.nullNode() : frame.get(level));
             var readings = state.withObjectProperty("measurements");
