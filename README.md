@@ -30,7 +30,7 @@ cp -n example_config/minimal.yaml config.yaml
 java -jar target/ha-auto-rtl433-1.1.1-SNAPSHOT-all.jar config.yaml
 ```
 
-Open `http://<server-address>:8080` and sign in with the initial password `admin`. Change it under **Administration → Administrator access**. The authenticated console can configure and launch a process under the service account. Use it on your trusted LAN. For HTTPS access, put it behind an HTTPS reverse proxy. Set `gui.bind: 127.0.0.1` for a loopback-only listener, or set `gui.port` to change the port. The default listener accepts LAN connections.
+Open `http://<server-address>:8080` and sign in with the initial password `admin`. Change it under **Administration → Access**. The authenticated console can configure and launch a process under the service account. Use it on your trusted LAN. For HTTPS access, put it behind an HTTPS reverse proxy. Set `gui.bind: 127.0.0.1` for a loopback-only listener, or set `gui.port` to change the port. The default listener accepts LAN connections.
 
 - **Sensors** shows each declared device, last readings and reception times per entity, radio levels, and the delivery result for each measurement. The **Live updates** switch starts enabled. Switch it off to freeze the overview while reception and MQTT continue, then switch it on to see the latest readings immediately. The console uses English labels and formats timestamps in the browser’s locale and time zone. Signal quality follows SNR. Include `-M level` in your receiver command to obtain RSSI, SNR and noise.
 - **Traffic** starts a fresh capture when opened. Pause stops collection for that view. Resume starts with new frames and Clear empties the list. Select a frame to register its attributes or replace the radio ID of an existing device of the same model after a battery change. The stable HA ID and entity identities survive the change.
@@ -105,7 +105,7 @@ rtl433:
 
 ### Entity types and device classes
 
-In **Administration → Entity types**, edit the choices offered for new entities and save. Select a type under **Device classes for** to edit its optional classes. The lists initially include `sensor` (temperature, humidity), `binary_sensor` (battery), and values found in the whitelist. Removing a choice keeps existing entity declarations intact. The editor offers **None** for an entity without a device class.
+In **Administration → Entities**, edit the choices offered for new entities and save. Select a type under **Device classes for** to edit its optional classes. The lists initially include `sensor` (temperature, humidity), `binary_sensor` (battery), and values found in the whitelist. Removing a choice keeps existing entity declarations intact. The editor offers **None** for an entity without a device class.
 
 Saved choices are applied immediately and stored in the same YAML file. For example:
 

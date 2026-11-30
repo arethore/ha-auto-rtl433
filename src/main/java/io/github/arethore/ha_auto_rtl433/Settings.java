@@ -146,7 +146,7 @@ final class Settings {
             String attribute = required(entity, "attribute"), type = required(entity, "type");
             if (j >= oldEntities.size() && (!entity.path("type").isTextual() ||
                     !availableTypes.contains(entity.get("type").textValue())))
-                throw new IllegalArgumentException("Choose a type listed under Administration → Entity types");
+                throw new IllegalArgumentException("Choose a type listed under Administration → Entities");
             if (entity.hasNonNull("entityClass")) {
                 var name = entity.get("entityClass");
                 String oldClass = j < oldEntities.size() ? oldEntities.get(j).getEntityClass() : null;

@@ -108,89 +108,141 @@
       </section>
       <section id="admin" hidden>
         <h1>Administration</h1>
-        <div class="settings">
+        <div class="settingsTabs" role="tablist" aria-label="Administration sections">
+          <button
+            type="button"
+            id="connectionsTab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="connectionsPanel"
+          >
+            Connections
+          </button>
+          <button
+            type="button"
+            id="entitiesTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="entitiesPanel"
+            tabindex="-1"
+          >
+            Entities
+          </button>
+          <button
+            type="button"
+            id="accessTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="accessPanel"
+            tabindex="-1"
+          >
+            Access
+          </button>
+        </div>
+
+        <div class="settingsSection" id="connectionsPanel" role="tabpanel" aria-labelledby="connectionsTab">
           <article class="panel">
-            <div class="cardhead">
-              <h2>Radio receiver</h2>
-              <span id="radioStatus" class="badge"></span>
+            <div class="settingsHead">
+              <div class="serviceTitle">
+                <h2>Radio receiver</h2>
+                <span id="radioStatus" class="badge"></span>
+              </div>
+              <div class="controls" data-service="rtl433" role="group" aria-label="Receiver controls"></div>
             </div>
             <form id="sourceForm">
               <label
-                >Receiver command<input
-                  name="process"
-                  placeholder="rtl_433 -F json -M level"
-                  spellcheck="false" /></label
-              ><button class="primary">Save</button>
+                >Receiver command
+                <input name="process" placeholder="rtl_433 -F json -M level" spellcheck="false" />
+              </label>
+              <button class="primary" type="submit">Save receiver</button>
             </form>
-            <div class="controls" data-service="rtl433"></div>
           </article>
+
           <article class="panel">
-            <div class="cardhead">
-              <h2>MQTT broker</h2>
-              <span id="mqttStatus" class="badge"></span>
+            <div class="settingsHead">
+              <div class="serviceTitle">
+                <h2>MQTT broker</h2>
+                <span id="mqttStatus" class="badge"></span>
+              </div>
+              <div class="controls" data-service="mqtt" role="group" aria-label="MQTT controls"></div>
             </div>
             <form id="mqttForm">
               <div class="pair">
-                <label>Host<input name="host" autocomplete="off" /></label
-                ><label>Port<input name="port" type="number" min="1" max="65535" required /></label>
+                <label>Host<input name="host" autocomplete="off" /></label>
+                <label>Port<input name="port" type="number" min="1" max="65535" required /></label>
               </div>
-              <label>Username<input name="username" autocomplete="off" /></label
-              ><label
-                >MQTT password<input
-                  name="password"
-                  type="password"
-                  placeholder="Leave blank to keep saved password"
-                  autocomplete="new-password" /></label
-              ><label class="inline"
+              <div class="pair">
+                <label>Username<input name="username" autocomplete="off" /></label>
+                <label
+                  >MQTT password<input
+                    name="password"
+                    type="password"
+                    placeholder="Leave blank to keep saved password"
+                    autocomplete="new-password"
+                /></label>
+              </div>
+              <label class="inline"
                 ><input name="removePassword" type="checkbox" /> Clear saved MQTT password</label
-              ><button class="primary">Save</button>
+              >
+              <button class="primary" type="submit">Save broker</button>
             </form>
-            <div class="controls" data-service="mqtt"></div>
-            <label class="inline mode"
-              ><input id="mode" type="checkbox" /> Update existing Home Assistant entities
-              <code>reconfigExisting</code></label
-            >
+            <div class="discoverySetting">
+              <label class="inline liveSwitch"
+                ><input id="mode" type="checkbox" role="switch" aria-describedby="modeHint" /> Update existing
+                Home Assistant entities</label
+              >
+              <small id="modeHint"><code>reconfigExisting</code> · Applies immediately</small>
+            </div>
           </article>
+        </div>
+
+        <div class="settingsSection" id="entitiesPanel" role="tabpanel" aria-labelledby="entitiesTab" hidden>
           <article class="panel">
-            <h2>Entity types</h2>
+            <div class="settingsHead"><h2>Entity types</h2></div>
             <form id="typesForm">
               <label
                 >Available HA types (one per line)<textarea
                   name="types"
-                  rows="4"
+                  rows="5"
                   spellcheck="false"
                 ></textarea>
               </label>
-              <button class="primary">Save types</button>
+              <button class="primary" type="submit">Save types</button>
             </form>
+          </article>
+          <article class="panel">
+            <div class="settingsHead"><h2>Device classes</h2></div>
             <form id="classesForm">
               <label>Device classes for<select name="type"></select></label>
               <label
                 >Available classes (one per line)<textarea
                   name="classes"
-                  rows="4"
+                  rows="5"
                   spellcheck="false"
                 ></textarea>
               </label>
-              <button>Save classes</button>
+              <button class="primary" type="submit">Save classes</button>
             </form>
           </article>
+        </div>
+
+        <div class="settingsSection" id="accessPanel" role="tabpanel" aria-labelledby="accessTab" hidden>
           <article class="panel">
-            <h2>Administrator access</h2>
+            <div class="settingsHead"><h2>Administrator access</h2></div>
             <form id="passwordForm">
-              <label
-                >Current password<input
-                  name="current"
-                  type="password"
-                  autocomplete="current-password"
-                  required /></label
-              ><label
-                >New password<input
-                  name="password"
-                  type="password"
-                  autocomplete="new-password"
-                  required /></label
-              ><button>Change password</button>
+              <div class="pair">
+                <label
+                  >Current password<input
+                    name="current"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                /></label>
+                <label
+                  >New password<input name="password" type="password" autocomplete="new-password" required
+                /></label>
+              </div>
+              <button class="primary" type="submit">Change password</button>
             </form>
           </article>
         </div>

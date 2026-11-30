@@ -314,6 +314,33 @@ $("#clear").onclick = () => {
   renderTraffic();
 };
 
+const settingsTabs = [...document.querySelectorAll(".settingsTabs [role=tab]")];
+function selectSettingsTab(selected) {
+  for (const tab of settingsTabs) {
+    const active = tab === selected;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+  }
+}
+settingsTabs.forEach((tab, index) => {
+  tab.onclick = () => selectSettingsTab(tab);
+  tab.onkeydown = (event) => {
+    const count = settingsTabs.length;
+    const destinations = {
+      ArrowRight: (index + 1) % count,
+      ArrowLeft: (index + count - 1) % count,
+      Home: 0,
+      End: count - 1,
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    const next = settingsTabs[destinations[event.key]];
+    selectSettingsTab(next);
+    next.focus();
+  };
+});
+
 function fillAdmin() {
   adminRevision = state.revision;
   fields($("#sourceForm")).process.value = state.rtl433.process || "";

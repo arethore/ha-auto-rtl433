@@ -225,14 +225,84 @@ code {
   max-width: 38ch;
   overflow-wrap: anywhere;
 }
-.settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
-  align-items: start;
-  gap: 18px;
-  margin-top: 22px;
+#admin {
+  max-width: 1000px;
+  margin-inline: auto;
 }
-article,
+.settingsTabs {
+  display: inline-flex;
+  gap: 4px;
+  margin: 12px 0 22px;
+  padding: 4px;
+  background: #e5ece5;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.settingsTabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.settingsTabs button:hover {
+  background: #f3f6f1;
+}
+.settingsTabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-color: #bbcbbf;
+  background: white;
+  box-shadow: 0 1px 3px #18352a15;
+}
+.settingsSection {
+  display: grid;
+  gap: 16px;
+}
+#entitiesPanel {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.settingsSection article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settingsHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--line);
+  background: #f8faf6;
+}
+.serviceTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.settingsSection form {
+  flex: 1;
+  padding: 18px 22px;
+  align-content: start;
+  grid-template-rows: auto;
+}
+.settingsSection form > button {
+  justify-self: end;
+  align-self: end;
+}
+#entitiesPanel form {
+  grid-template-rows: auto 1fr;
+}
+#classesForm label:last-of-type {
+  align-self: start;
+}
+.discoverySetting {
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+}
+.discoverySetting small {
+  margin-left: 42px;
+}
 .login {
   padding: 24px;
 }
@@ -240,7 +310,6 @@ form {
   display: grid;
   gap: 14px;
 }
-article form,
 .login form {
   margin-top: 18px;
 }
@@ -267,18 +336,17 @@ label {
 .inline input {
   width: auto;
 }
-.mode,
-.controls,
 footer {
   margin-top: 16px;
   border-top: 1px solid var(--line);
   padding-top: 16px;
 }
 .controls button {
-  font-size: 0.82rem;
+  font-size: 0.85rem;
+  padding: 5px 10px;
 }
-.mode {
-  flex-wrap: wrap;
+.controls {
+  gap: 6px;
 }
 input,
 textarea,
@@ -390,6 +458,17 @@ footer {
   display: none !important;
 }
 @media (max-width: 700px) {
+  #entitiesPanel {
+    grid-template-columns: 1fr;
+  }
+  .settingsHead,
+  .settingsSection form,
+  .discoverySetting {
+    padding-inline: 16px;
+  }
+  .settingsTabs button {
+    padding-inline: 10px;
+  }
   .bar {
     flex-wrap: wrap;
     gap: 0;
