@@ -434,6 +434,20 @@ fieldset {
   padding: 14px;
   margin: 10px 0;
 }
+.savedEntity {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+.savedEntity summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.savedEntity summary code {
+  margin-left: 10px;
+  color: var(--muted);
+}
 .entityGrid {
   margin-top: 12px;
 }
@@ -785,7 +799,8 @@ dialog footer {
   }
   #sensorRows td:first-child {
     grid-column: 1/-1;
-    padding-right: 68px;
+    padding-right: 7rem;
+    overflow-wrap: anywhere;
   }
   #sensorRows td:nth-child(2) {
     grid-row: 3;

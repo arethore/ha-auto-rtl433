@@ -48,6 +48,12 @@ echo '{"model":"Demo-TH","id":"001","temperature_F":68,"humidity":54,"rssi":-28,
 
 Choose **Add to whitelist**, select the fields and save. Append another sample to see its local readings in **Sensors**. To test a battery change, emit a new ID with the same model, use **Replace ID**, then emit the new ID again.
 
+### Edit a registered sensor
+
+Choose **Sensors → Edit sensor**, or **Edit sensor** on a known row in **Traffic**. Expand an entity to edit its name, source attribute, class, unit, conversion or binary settings. Use **Add from this frame** to select additional received attributes, or add an attribute manually. The conversion preview uses the raw frame shown in Traffic or the last frame received for the registered radio ID. A test value can be entered at any time.
+
+**Save sensor** writes the declaration to the YAML file and applies it to incoming frames. Changing the source attribute keeps the existing output key and Home Assistant identity. With `reconfigExisting` enabled, edited metadata is also published to Home Assistant.
+
 ## MQTT discovery
 
 When configured, the bridge publishes retained discovery payloads under `homeassistant/<component>/<unique_id>/config`, measurements under `rtl_433/devices/<model_haId>/<attribute>/state`, and availability under `rtl_433/service/status`. The first discovery uses deterministic IDs. Switch on `mqtt.reconfigExisting` in the console to apply friendly names to known entities. Configuration updates made during a disconnection apply when the broker reconnects.

@@ -107,6 +107,43 @@ public class AdminFlowTest {
     }
 
     @Test
+    public void editsAnExistingSensorFromItsLastFrameAndKeepsItsOutputKey() throws Exception {
+        Path path = temp.newFile("registered.yaml").toPath();
+        Files.writeString(path, """
+            rtl433:
+              whitelist:
+                - {model: Oregon, haId: '42', rtl433Id: '113', name: Garden,
+                   entities: [{attribute: temperature, type: sensor, name: Probe}]}
+            """);
+        Bridge bridge = new Bridge(new ConfigFile(path));
+        try {
+            bridge.accept(json("""
+                {"model":"Oregon","id":113,"temperature":20,"temperature_F":68,"humidity":54}
+                """));
+            var before = bridge.snapshot().at("/devices/0");
+            assertEquals(68, before.at("/state/frame/temperature_F").asInt());
+            assertEquals("temperature", before.at("/entities/0/key").asText());
+            new Settings(bridge).update("device", json("""
+                {"revision":0,"index":0,"model":"Oregon","haId":"42","rtl433Id":"113","name":"Garden probe",
+                 "entities":[{"attribute":"temperature_F","type":"sensor","name":"Outdoor temperature",
+                              "rename":"temperature","unit":"°C","conversion":"(value-32)*5.0/9"},
+                             {"attribute":"humidity","type":"sensor","unit":"%"}]}
+                """));
+            bridge.accept(json("""
+                {"model":"Oregon","id":113,"temperature_F":50,"humidity":51}
+                """));
+            var after = bridge.snapshot().at("/devices/0");
+            assertEquals(before.at("/entities/0/key"), after.at("/entities/0/key"));
+            assertEquals(10, after.at("/state/measurements/temperature/value").intValue());
+            assertEquals(51, after.at("/state/measurements/humidity/value").intValue());
+            var saved = new ConfigFile(path).get().getRtl433().getWhitelist();
+            assertEquals(1, saved.size());
+            assertEquals("Garden probe", saved.get(0).getName());
+            assertEquals("temperature_F", saved.get(0).getAllEntities().get(0).getAttribute());
+        } finally { bridge.close(); }
+    }
+
+    @Test
     public void scopesOptionalDeviceClassesByTypeAndKeepsExistingAssignments() throws Exception {
         Path path = temp.newFile("classes.yaml").toPath();
         Files.writeString(path, """

@@ -89,8 +89,10 @@ async function refresh(path = "state", signal) {
     (state && (data.revision < state.revision || data.readingVersion < state.readingVersion))
   )
     return;
+  const registryChanged = data.revision !== state?.revision;
   state = data;
   if (view === "admin") renderStatus();
+  if (view === "traffic" && registryChanged) renderTraffic();
   if (view === "sensors" && $("#overviewLive").checked) {
     const current = JSON.stringify(data);
     if (current !== previousSensors) renderSensors();
@@ -227,7 +229,7 @@ function renderSensors() {
       radio.append(text("small", label + " " + (last[k] == null ? "unavailable" : last[k] + " dB")));
     if (["rssi", "snr", "noise"].some((k) => last[k] == null))
       radio.append(text("small", "Use rtl_433 -M level to include signal levels.", "hint"));
-    actions.append(button("Edit", () => openEditor(null, index)));
+    actions.append(button("Edit sensor", () => openEditor(null, index)));
   });
 }
 
@@ -266,11 +268,12 @@ function renderTraffic() {
   $("#pause").textContent = paused ? "Resume" : "Pause";
   for (const item of traffic.values()) {
     const { frame, count, at } = item;
-    const known = state.devices.find(
+    const index = state.devices.findIndex(
       (d) =>
         d.model.toLowerCase() === String(frame.model).toLowerCase() &&
         d.rtl433Id.toLowerCase() === String(frame.id).toLowerCase(),
     );
+    const known = state.devices[index];
     const [device, attributes, received, actions] = cells(tbody.insertRow(), 4);
     device.append(
       text("strong", known?.name || frame.model),
@@ -289,7 +292,9 @@ function renderTraffic() {
     received.append(text("strong", count), text("small", date(at)));
     const buttons = text("div", "", "actions");
     buttons.append(
-      button("Add to whitelist", () => openEditor(frame)),
+      known
+        ? button("Edit sensor", () => openEditor(frame, index))
+        : button("Add to whitelist", () => openEditor(frame)),
       button("Replace ID", () => openReplacement(frame)),
     );
     actions.append(buttons);
@@ -484,16 +489,25 @@ function typed(value) {
   }
 }
 function addEntity(entity, selected, existing = false) {
-  const box = document.createElement("fieldset");
-  const legend = document.createElement("legend"),
-    toggleLabel = text("label", "", "inline");
-  const check = document.createElement("input");
-  check.type = "checkbox";
-  check.checked = selected;
-  check.disabled = existing;
-  toggleLabel.append(check, document.createTextNode(entity.attribute || "Manual attribute"));
-  legend.append(toggleLabel);
-  box.append(legend);
+  const box = document.createElement(existing ? "details" : "fieldset");
+  let check;
+  if (existing) {
+    box.className = "savedEntity";
+    box.open = editor.entries.length === 0;
+    const summary = text("summary", entity.name || entity.attribute);
+    if (entity.name && entity.name !== entity.attribute) summary.append(text("code", entity.attribute));
+    box.append(summary);
+  } else {
+    const legend = document.createElement("legend"),
+      toggleLabel = text("label", "", "inline");
+    check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = selected;
+    toggleLabel.append(check, document.createTextNode(entity.attribute || "Manual attribute"));
+    legend.append(toggleLabel);
+    box.append(legend);
+  }
+  const included = () => existing || check.checked;
   const grid = text("div", "", "entityGrid");
   box.append(grid);
   grid.hidden = !selected;
@@ -519,10 +533,15 @@ function addEntity(entity, selected, existing = false) {
       label,
       ["onValue", "offValue"].includes(key) && value != null ? JSON.stringify(value) : value,
     );
-    inputs[key].readOnly = existing && ["attribute", "rename"].includes(key);
+    inputs[key].readOnly = existing && key === "rename";
   }
   inputs.rename.parentElement.append(
-    text("small", "Optional MQTT key and part of the HA unique ID. Defaults to the attribute."),
+    text(
+      "small",
+      existing
+        ? "This output key preserves the existing Home Assistant identity."
+        : "Optional MQTT key and part of the HA unique ID. Defaults to the attribute.",
+    ),
   );
   function fillClasses(preferred) {
     const choices = new Set(classesFor(inputs.type.value));
@@ -534,7 +553,12 @@ function addEntity(entity, selected, existing = false) {
     inputs.entityClass.value = choices.has(preferred) ? preferred : "";
   }
   fillClasses(existing ? entity.entityClass : suggestedClass(entity.attribute, inputs.type.value));
-  if (!existing) {
+  if (existing && !entity.rename) {
+    inputs.rename.placeholder = entity.attribute;
+    inputs.attribute.oninput = () => {
+      inputs.rename.value = inputs.attribute.value.trim() === entity.attribute ? "" : entity.attribute;
+    };
+  } else if (!existing) {
     let typeChosen = false;
     let classChosen = false;
     inputs.entityClass.onchange = () => {
@@ -555,7 +579,9 @@ function addEntity(entity, selected, existing = false) {
     };
   }
   const trial = inputField(grid, "Test value", "");
-  const raw = () => editor.frame?.[inputs.attribute.value];
+  const frame = editor.frame;
+  const raw = () =>
+    frame && Object.hasOwn(frame, inputs.attribute.value) ? frame[inputs.attribute.value] : undefined;
   const result = text("output", "", "result");
   grid.append(result);
   let timer,
@@ -577,17 +603,17 @@ function addEntity(entity, selected, existing = false) {
     }
   }
   function update() {
-    grid.hidden = !check.checked;
-    for (const key of ["attribute", "type"]) inputs[key].required = check.checked;
+    grid.hidden = !included();
+    for (const key of ["attribute", "type"]) inputs[key].required = included();
     clearTimeout(timer);
-    if (check.checked) timer = setTimeout(() => preview().catch(() => {}), 250);
+    if (included()) timer = setTimeout(() => preview().catch(() => {}), 250);
   }
   grid.addEventListener("input", update);
-  check.onchange = update;
+  if (check) check.onchange = update;
   $("#fields").append(box);
   update();
   editor.entries.push({
-    check,
+    included,
     preview,
     read() {
       const data = {};
@@ -601,28 +627,35 @@ function addEntity(entity, selected, existing = false) {
 }
 function openEditor(frame, index) {
   const device = index === undefined ? null : state.devices[index];
+  const lastFrame = device?.state?.frame;
+  if (!frame && lastFrame && String(lastFrame.id).toLowerCase() === device.rtl433Id.toLowerCase())
+    frame = lastFrame;
   editor = { frame, index, revision: state.revision, entries: [] };
   const form = $("#deviceForm"),
     f = fields(form);
   form.reset();
   form.querySelector(".formError").textContent = "";
   $("#fields").replaceChildren();
-  $("#editorTitle").textContent = device ? "Edit sensor" : "Add to whitelist";
+  $("#editorTitle").textContent = device
+    ? "Edit sensor · " + (device.name || device.model)
+    : "Add to whitelist";
   f.model.value = device?.model ?? frame.model;
   f.rtl433Id.value = device?.rtl433Id ?? frame.id;
   f.haId.value = device?.haId ?? frame.id;
   f.haId.readOnly = !!device;
   f.name.value = device?.name || "";
   if (device) device.entities.forEach((entity) => addEntity(entity, true, true));
-  else
-    Object.keys(frame)
-      .filter((k) => !["model", "id"].includes(k))
-      .forEach((attribute) => addEntity({ attribute, name: attribute }, false));
+  const registered = new Set(device?.entities.map((entity) => entity.attribute));
+  const available = Object.keys(frame || {}).filter(
+    (key) => !["model", "id"].includes(key) && !registered.has(key),
+  );
+  if (device && available.length) $("#fields").append(text("h3", "Add from this frame"));
+  available.forEach((attribute) => addEntity({ attribute, name: attribute }, false));
   $("#editor").showModal();
 }
 $("#manual").onclick = () => addEntity({}, true);
 submit($("#deviceForm"), async (form) => {
-  const selected = editor.entries.filter((entry) => entry.check.checked);
+  const selected = editor.entries.filter((entry) => entry.included());
   for (const entry of selected) await entry.preview();
   const data = {
     ...Object.fromEntries(new FormData(form)),
