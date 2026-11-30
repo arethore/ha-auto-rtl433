@@ -1,6 +1,8 @@
 # GUI d’administration de ha-auto-rtl433 — plan et passation
 
-**État initial** — Cadrage terminé. La réalisation commence au lot 1 sur la branche `feature/gui-admin`, issue de `develop` au commit `6399568`. Le développement doit pouvoir avancer sans broker MQTT.
+**État au 30 novembre 2026** — GUI réalisée sur `feature/gui-admin` (implémentation `aca50a9`). Les quatre premiers lots et la partie MQTT du cinquième sont vérifiés. Il reste la confirmation de la continuité d’historique dans une installation Home Assistant réelle.
+
+La GUI est en anglais. Son tableau s’adapte aux écrans mobiles. Les horodatages des réceptions et des publications utilisent la locale et le fuseau horaire du navigateur. Les libellés français ci-dessous décrivent les décisions de conception.
 
 ## Parcours de référence
 
@@ -56,19 +58,31 @@ Convention proposée pour lever les chevauchements aux bornes du barème donné.
 
 Cocher un lot après avoir vérifié son parcours. Lors de la passation, consigner le dernier commit vérifié, les commandes ou observations utiles et la prochaine action.
 
-- [ ] **1 — Démarrage minimal et cycle de vie.** Découpler le lancement de la GUI, de la commande source et des deux clients MQTT (mesures et disponibilité). Vérifier que le processus Java reste actif avec le YAML minimal et après l’arrêt de la source. Vérifier la lecture de l’exemple YAML existant.
-- [ ] **2 — Configuration et accès admin.** Ajouter authentification, changement de mot de passe, édition et sauvegarde des réglages, commandes de démarrage et d’arrêt. Redémarrer avec le même fichier et vérifier le port, le mot de passe modifié et les états souhaités.
-- [ ] **3 — Réception locale et écran Capteurs.** Injecter des trames JSON avec attributs partiels, avec et sans niveaux radio. Vérifier valeurs converties, timestamps par entité, bornes du barème et restauration des dernières mesures après redémarrage, sans broker.
-- [ ] **4 — Trafic et édition de la whitelist.** Ouvrir, mettre en pause, émettre, reprendre, effacer et rouvrir le scan. Vérifier les compteurs et la continuité des valeurs dans Capteurs. Déclarer une entité à partir d’une trame, tester une formule valide et une invalide, puis simuler le changement de pile décrit plus haut. Vérifier le refus d’un modèle incompatible et relire le YAML après redémarrage.
+- [x] **1 — Démarrage minimal et cycle de vie.** Découpler le lancement de la GUI, de la commande source et des deux clients MQTT (mesures et disponibilité). Vérifier que le processus Java reste actif avec le YAML minimal et après l’arrêt de la source. Vérifier la lecture de l’exemple YAML existant.
+- [x] **2 — Configuration et accès admin.** Ajouter authentification, changement de mot de passe, édition et sauvegarde des réglages, commandes de démarrage et d’arrêt. Redémarrer avec le même fichier et vérifier le port, le mot de passe modifié et les états souhaités.
+- [x] **3 — Réception locale et écran Capteurs.** Injecter des trames JSON avec attributs partiels, avec et sans niveaux radio. Vérifier valeurs converties, timestamps par entité, bornes du barème et restauration des dernières mesures après redémarrage, sans broker.
+- [x] **4 — Trafic et édition de la whitelist.** Ouvrir, mettre en pause, émettre, reprendre, effacer et rouvrir le scan. Vérifier les compteurs et la continuité des valeurs dans Capteurs. Déclarer une entité à partir d’une trame, tester une formule valide et une invalide, puis simuler le changement de pile décrit plus haut. Vérifier le refus d’un modèle incompatible et relire le YAML après redémarrage.
 - [ ] **5 — Intégration MQTT et HA.** Avec un broker disponible, vérifier la découverte, les états de push par entité, une panne suivie d’une reconnexion et l’absence de rejeu des mesures perdues. Basculer `reconfigExisting`, renommer une entité à chaud et vérifier les messages de découverte. Vérifier côté HA que le changement d’ID radio conserve l’entité existante.
 
-## Reprise du développement
+## Vérifications et passation
 
-**Prochaine action** — Commencer au lot 1. Dans `App.main`, la connexion MQTT précède actuellement le lancement de la commande et la fin de cette commande entraîne la fermeture des services. Extraire leur gestion du cycle de vie avant de brancher l’écran Trafic.
-
-| Point d’entrée | Rôle actuel et intérêt pour la reprise |
+| Vérification | Résultat |
 | --- | --- |
-| [App.java](../src/main/java/io/github/arethore/ha_auto_rtl433/App.java) | Lance la source, traite les lignes JSON, filtre par modèle et ID, applique les conversions et demande la publication. Le scan doit pouvoir observer aussi les trames hors whitelist. |
-| [ConfigManager.java](../src/main/java/io/github/arethore/ha_auto_rtl433/conf/ConfigManager.java) et [Config.java](../src/main/java/io/github/arethore/ha_auto_rtl433/conf/Config.java) | Chargent et représentent le YAML existant. Ajouter la prise en charge du fichier minimal et la sauvegarde des modifications. |
-| [MqttService.java](../src/main/java/io/github/arethore/ha_auto_rtl433/mqtt/MqttService.java) et [ServiceStatusPublisher.java](../src/main/java/io/github/arethore/ha_auto_rtl433/mqtt/ServiceStatusPublisher.java) | Portent découverte, publication des mesures et disponibilité. Un arrêt manuel MQTT doit couvrir les deux connexions et leur logique de reconnexion. |
-| [Configuration d’exemple](../example_config/config.yaml) | Sert de référence pour les champs d’entité, les commentaires et les IDs entre guillemets. |
+| Compilation Java 21 et `mvn package` | JAR autonome construit. 8 tests Maven réussis, dont la conservation des dernières valeurs, des commentaires YAML et des IDs avec zéros initiaux. |
+| Chromium sur bureau et émulation mobile (390 px) | Connexion, vues Sensors, Traffic et Administration, scan depuis zéro, Pause/Resume/Clear, aperçu de conversion, ajout manuel d’attribut, exposition du SNR et remplacement d’ID vérifiés avec des trames synthétiques. |
+| Langue et horodatages | Libellés anglais. Date de réception comparée au format natif du navigateur configuré en `de-DE` avec le fuseau `Europe/Berlin`. Le même formateur affiche les dates des mesures et des pushes. |
+| Niveaux radio | Vérification des libellés à −1, 0, 5, 10, 20, 30 et 31 dB, ainsi que des champs absents. |
+| Redémarrage du JAR | Dernières mesures, mot de passe changé et arrêts manuels persistés. Démarrage avec la source et MQTT indépendamment facultatifs. |
+| Mosquitto local | Création des messages discovery et state, disponibilité, bascule de `reconfigExisting`, renommage à chaud, NOK pendant une coupure, conservation du dernier succès, application des métadonnées à la reconnexion et absence de rejeu des mesures vérifiés. |
+
+**Recette restante côté HA.** Sur une installation raccordée, relever l’entité et son historique, changer le `rtl433Id` depuis **Traffic → Replace ID**, puis recevoir une nouvelle mesure. Vérifier dans HA que l’historique de la même entité contient les deux mesures. La stabilité du `unique_id` et du sujet MQTT se vérifie déjà avec le broker isolé.
+
+**Pour reprendre sans matériel**, suivre le parcours de démarrage et l’exemple avec un fichier de trames dans le [README](../README.md). Utiliser une copie du [YAML minimal](../example_config/minimal.yaml). Les paramètres se trouvent dans ce YAML et les dernières mesures dans le fichier voisin portant le suffixe `.state.json`.
+
+| Point d’entrée | Responsabilité |
+| --- | --- |
+| [App.java](../src/main/java/io/github/arethore/ha_auto_rtl433/App.java) et [Bridge.java](../src/main/java/io/github/arethore/ha_auto_rtl433/Bridge.java) | Démarrage, source radio, réception locale, flux de trafic et persistance des mesures. |
+| [AdminServer.java](../src/main/java/io/github/arethore/ha_auto_rtl433/AdminServer.java) et [interface embarquée](../src/main/resources/admin/index.html) | Serveur HTTP, authentification, sessions, API et interface navigateur. |
+| [Settings.java](../src/main/java/io/github/arethore/ha_auto_rtl433/Settings.java) et [ConfigFile.java](../src/main/java/io/github/arethore/ha_auto_rtl433/conf/ConfigFile.java) | Validation des mutations, sauvegarde YAML atomique et application à chaud. |
+| [Broker.java](../src/main/java/io/github/arethore/ha_auto_rtl433/Broker.java) | Cycle de vie des deux connexions MQTT, reconnexion et suivi des publications. |
+| [AdminFlowTest.java](../src/test/java/io/github/arethore/ha_auto_rtl433/AdminFlowTest.java) | Tests de régression du parcours local, des conflits d’identité et des modifications concurrentes. |
