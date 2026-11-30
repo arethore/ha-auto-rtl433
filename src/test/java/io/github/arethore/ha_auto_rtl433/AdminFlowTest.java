@@ -66,6 +66,85 @@ public class AdminFlowTest {
     }
 
     @Test
+    public void managesEntityTypesWithoutChangingExistingDiscoveries() throws Exception {
+        Path path = temp.newFile("types.yaml").toPath();
+        Files.writeString(path, """
+            rtl433:
+              whitelist:
+                - {model: Nexus, haId: '01', rtl433Id: '01', name: Door,
+                   entities: [{attribute: contact, type: event}]}
+            """);
+        Bridge bridge = new Bridge(new ConfigFile(path));
+        try {
+            Settings settings = new Settings(bridge);
+            assertEquals(java.util.List.of("sensor", "binary_sensor", "event"),
+                    bridge.file.get().availableEntityTypes());
+            settings.update("entity-types", json("""
+                {"revision":0,"types":["sensor","number"]}
+                """));
+            assertEquals(java.util.List.of("sensor", "number"), new ConfigFile(path).get().availableEntityTypes());
+            var device = json("""
+                {"revision":1,"index":0,"model":"Nexus","haId":"01","rtl433Id":"01","name":"Door",
+                 "entities":[{"attribute":"contact","type":"event","name":"Contact"},
+                             {"attribute":"level","type":"event"}]}
+                """);
+            try {
+                settings.update("device", device);
+                fail("A retired type was accepted for a new entity");
+            } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("Choose a type")); }
+            ((ObjectNode) device.at("/entities/1")).put("type", "number");
+            settings.update("device", device);
+            assertEquals("event", bridge.snapshot().at("/devices/0/entities/0/type").asText());
+            assertEquals("number", bridge.snapshot().at("/devices/0/entities/1/type").asText());
+            try {
+                settings.update("entity-types", json("""
+                    {"revision":2,"types":["sensor","sensor"]}
+                    """));
+                fail("Duplicate type");
+            } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("Duplicate")); }
+            assertEquals(2, bridge.revision);
+        } finally { bridge.close(); }
+    }
+
+    @Test
+    public void scopesOptionalDeviceClassesByTypeAndKeepsExistingAssignments() throws Exception {
+        Path path = temp.newFile("classes.yaml").toPath();
+        Files.writeString(path, """
+            rtl433:
+              whitelist:
+                - {model: Oregon, haId: '42', rtl433Id: '42', name: Garden,
+                   entities: [{attribute: pressure, type: sensor, class: pressure}]}
+            """);
+        Bridge bridge = new Bridge(new ConfigFile(path));
+        try {
+            Settings settings = new Settings(bridge);
+            assertEquals(java.util.List.of("temperature", "humidity", "pressure"),
+                    bridge.file.get().availableEntityClasses().get("sensor"));
+            settings.update("entity-classes", json("""
+                {"revision":0,"type":"sensor","classes":["temperature","voltage"]}
+                """));
+            var reloaded = new ConfigFile(path).get().availableEntityClasses();
+            assertEquals(java.util.List.of("temperature", "voltage"), reloaded.get("sensor"));
+            assertEquals(java.util.List.of("battery"), reloaded.get("binary_sensor"));
+            var device = json("""
+                {"revision":1,"index":0,"model":"Oregon","haId":"42","rtl433Id":"42","name":"Garden","entities":[
+                    {"attribute":"pressure","type":"sensor","entityClass":"pressure"},
+                    {"attribute":"battery_ok","type":"binary_sensor","entityClass":"voltage"}]}
+                """);
+            try {
+                settings.update("device", device);
+                fail("Class belonging to a different type");
+            } catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("class")); }
+            ((ObjectNode) device.at("/entities/1")).put("entityClass", "battery");
+            settings.update("device", device);
+            assertEquals("pressure", bridge.snapshot().at("/devices/0/entities/0/entityClass").asText());
+            ((ObjectNode) device.at("/entities/1")).putNull("entityClass");
+            settings.update("device", device.put("revision", 2));
+            assertTrue(bridge.snapshot().at("/devices/0/entities/1/entityClass").isNull());
+        } finally { bridge.close(); }
+    }
+
+    @Test
     public void rejectsConflictsAndValidatesBeforeChangingDiskOrRuntime() throws Exception {
         Path path = temp.newFile("minimal.yaml").toPath();
         Files.writeString(path, "# receiver settings\ngui: {port: 8080}\n");

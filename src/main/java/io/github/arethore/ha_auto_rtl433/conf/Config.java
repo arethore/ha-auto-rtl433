@@ -1,7 +1,10 @@
 package io.github.arethore.ha_auto_rtl433.conf;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Root configuration tree populated from {@code config.yaml}. It describes MQTT
@@ -17,6 +20,14 @@ public class Config {
     public void setGui(Gui gui) { this.gui = gui == null ? new Gui() : gui; }
 
     public static class Gui {
+        private List<String> entityTypes;
+        public List<String> getEntityTypes() { return entityTypes; }
+        public void setEntityTypes(List<String> entityTypes) { this.entityTypes = entityTypes; }
+        private Map<String, List<String>> entityClasses = Map.of();
+        public Map<String, List<String>> getEntityClasses() { return entityClasses; }
+        public void setEntityClasses(Map<String, List<String>> classes) {
+            entityClasses = classes == null ? Map.of() : classes;
+        }
         private int port = 8080;
         private String bind = "0.0.0.0";
         public String getBind() { return bind; }
@@ -29,6 +40,35 @@ public class Config {
     }
 
     private Rtl433 rtl433 = new Rtl433();
+
+    public List<String> availableEntityTypes() {
+        if (gui.getEntityTypes() != null) return gui.getEntityTypes();
+        var types = new LinkedHashSet<>(List.of("sensor", "binary_sensor"));
+        for (var device : rtl433.getWhitelist()) {
+            for (var entity : device.getAllEntities()) {
+                String type = entity.getType();
+                if (type != null && !type.isBlank()) types.add(type);
+            }
+        }
+        return List.copyOf(types);
+    }
+
+    public Map<String, List<String>> availableEntityClasses() {
+        var defaults = new LinkedHashMap<String, LinkedHashSet<String>>();
+        defaults.put("sensor", new LinkedHashSet<>(List.of("temperature", "humidity")));
+        defaults.put("binary_sensor", new LinkedHashSet<>(List.of("battery")));
+        for (var device : rtl433.getWhitelist()) {
+            for (var entity : device.getAllEntities()) {
+                String type = entity.getType(), name = entity.getEntityClass();
+                if (type != null && name != null && !name.isBlank())
+                    defaults.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(name);
+            }
+        }
+        var classes = new LinkedHashMap<String, List<String>>();
+        defaults.forEach((type, names) -> classes.put(type, List.copyOf(names)));
+        classes.putAll(gui.getEntityClasses());
+        return classes;
+    }
 
     public Logback getLogback() {
         return logback;

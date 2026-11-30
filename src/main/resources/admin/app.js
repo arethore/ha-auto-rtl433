@@ -324,6 +324,12 @@ function fillAdmin() {
   form.password.value = "";
   form.removePassword.checked = false;
   $("#mode").checked = state.mqtt.reconfigExisting;
+  fields($("#typesForm")).types.value = state.entityTypes.join("\n");
+  const classType = fields($("#classesForm")).type;
+  const previousType = classType.value;
+  classType.replaceChildren(...state.entityTypes.map((type) => new Option(type, type)));
+  if (state.entityTypes.includes(previousType)) classType.value = previousType;
+  fillClassList();
   renderStatus();
 }
 function renderStatus() {
@@ -350,6 +356,30 @@ document.querySelectorAll(".controls").forEach((bar) => {
     bar.append(button(label, () => adminSave("service", { service: bar.dataset.service, operation })));
 });
 submit($("#sourceForm"), (form) => adminSave("source", { process: fields(form).process.value }));
+const listValues = (value) =>
+  value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+submit($("#typesForm"), (form) => adminSave("entity-types", { types: listValues(fields(form).types.value) }));
+
+function classesFor(type) {
+  const classes = state.entityClasses[type];
+  return Array.isArray(classes) ? classes : [];
+}
+function fillClassList() {
+  const form = $("#classesForm"),
+    f = fields(form);
+  f.classes.value = classesFor(f.type.value).join("\n");
+  f.classes.disabled = form.querySelector("button").disabled = !f.type.value;
+}
+fields($("#classesForm")).type.onchange = fillClassList;
+submit($("#classesForm"), (form) =>
+  adminSave("entity-classes", {
+    type: fields(form).type.value,
+    classes: listValues(fields(form).classes.value),
+  }),
+);
 submit($("#mqttForm"), (form) => {
   const f = fields(form),
     data = { host: f.host.value, port: Number(f.port.value), username: f.username.value };
@@ -385,13 +415,39 @@ const entityFields = [
   ["onValue", "ON value"],
   ["offValue", "OFF value"],
 ];
-function inputField(container, label, value = "") {
+function inputField(container, label, value = "", elementName = "input") {
   const wrapper = text("label", label),
-    input = document.createElement("input");
+    input = document.createElement(elementName);
   input.value = value ?? "";
   wrapper.append(input);
   container.append(wrapper);
   return input;
+}
+function declaredChoice(attribute, field, choices, type) {
+  const matches = new Set(
+    state.devices.flatMap((device) =>
+      device.entities
+        .filter((e) => e.attribute === attribute && (!type || e.type === type) && choices.includes(e[field]))
+        .map((e) => e[field]),
+    ),
+  );
+  return matches.size === 1 ? matches.values().next().value : "";
+}
+function suggestedType(attribute) {
+  const choices = state.entityTypes;
+  const declared = declaredChoice(attribute, "type", choices);
+  if (declared) return declared;
+  if (attribute === "battery_ok" && choices.includes("binary_sensor")) return "binary_sensor";
+  return choices.includes("sensor") ? "sensor" : (choices[0] ?? "");
+}
+function suggestedClass(attribute, type) {
+  const choices = classesFor(type);
+  const declared = declaredChoice(attribute, "entityClass", choices, type);
+  if (declared) return declared;
+  let name = attribute;
+  if (attribute === "temperature_F" || attribute === "temperature_C") name = "temperature";
+  if (attribute === "battery_ok") name = "battery";
+  return choices.includes(name) ? name : "";
 }
 function typed(value) {
   try {
@@ -417,12 +473,59 @@ function addEntity(entity, selected, existing = false) {
   const inputs = {};
   for (const [key, label] of entityFields) {
     const value = entity[key];
+    if (key === "type") {
+      const select = inputField(grid, label, "", "select");
+      const choices = existing ? [entity.type] : state.entityTypes;
+      for (const type of choices) select.add(new Option(type, type));
+      if (!choices.length) select.add(new Option("Add a type in Administration first", ""));
+      select.value = existing ? entity.type : suggestedType(entity.attribute);
+      select.disabled = existing;
+      inputs.type = select;
+      continue;
+    }
+    if (key === "entityClass") {
+      inputs[key] = inputField(grid, label, "", "select");
+      continue;
+    }
     inputs[key] = inputField(
       grid,
       label,
       ["onValue", "offValue"].includes(key) && value != null ? JSON.stringify(value) : value,
     );
-    inputs[key].readOnly = existing && ["attribute", "type", "rename"].includes(key);
+    inputs[key].readOnly = existing && ["attribute", "rename"].includes(key);
+  }
+  inputs.rename.parentElement.append(
+    text("small", "Optional MQTT key and part of the HA unique ID. Defaults to the attribute."),
+  );
+  function fillClasses(preferred) {
+    const choices = new Set(classesFor(inputs.type.value));
+    if (existing && entity.entityClass) choices.add(entity.entityClass);
+    inputs.entityClass.replaceChildren(
+      new Option("None", ""),
+      ...Array.from(choices, (c) => new Option(c, c)),
+    );
+    inputs.entityClass.value = choices.has(preferred) ? preferred : "";
+  }
+  fillClasses(existing ? entity.entityClass : suggestedClass(entity.attribute, inputs.type.value));
+  if (!existing) {
+    let typeChosen = false;
+    let classChosen = false;
+    inputs.entityClass.onchange = () => {
+      classChosen = true;
+    };
+    inputs.type.onchange = () => {
+      typeChosen = true;
+      classChosen = false;
+      fillClasses(suggestedClass(inputs.attribute.value, inputs.type.value));
+    };
+    inputs.attribute.onchange = () => {
+      const previousType = inputs.type.value;
+      if (!typeChosen) inputs.type.value = suggestedType(inputs.attribute.value);
+      if (!classChosen || previousType !== inputs.type.value) {
+        classChosen = false;
+        fillClasses(suggestedClass(inputs.attribute.value, inputs.type.value));
+      }
+    };
   }
   const trial = inputField(grid, "Test value", "");
   const raw = () => editor.frame?.[inputs.attribute.value];
@@ -487,10 +590,10 @@ function openEditor(frame, index) {
   else
     Object.keys(frame)
       .filter((k) => !["model", "id"].includes(k))
-      .forEach((attribute) => addEntity({ attribute, name: attribute, type: "sensor" }, false));
+      .forEach((attribute) => addEntity({ attribute, name: attribute }, false));
   $("#editor").showModal();
 }
-$("#manual").onclick = () => addEntity({ type: "sensor" }, true);
+$("#manual").onclick = () => addEntity({}, true);
 submit($("#deviceForm"), async (form) => {
   const selected = editor.entries.filter((entry) => entry.check.checked);
   for (const entry of selected) await entry.preview();

@@ -49,6 +49,7 @@ nav {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
 }
@@ -70,6 +71,7 @@ button:disabled {
 }
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 select:focus-visible {
   outline: 3px solid #35a889;
   outline-offset: 2px;
@@ -279,6 +281,7 @@ footer {
   flex-wrap: wrap;
 }
 input,
+textarea,
 select {
   width: 100%;
   min-width: 0;
@@ -287,6 +290,9 @@ select {
   border-radius: 5px;
   padding: 8px;
   color: inherit;
+}
+textarea {
+  resize: vertical;
 }
 input[readonly] {
   background: #f1f5f2;

@@ -172,6 +172,8 @@ final class Bridge implements AutoCloseable {
         var root = JSON.createObjectNode().put("revision", revision).put("readingVersion", readingVersion).put("sourceStatus", sourceStatus)
                 .put("mqttStatus", broker.status());
         var mqtt = config.getMqtt();
+        root.set("entityTypes", JSON.valueToTree(config.availableEntityTypes()));
+        root.set("entityClasses", JSON.valueToTree(config.availableEntityClasses()));
         root.putObject("mqtt").put("host", mqtt.getHost()).put("port", mqtt.getPort())
                 .put("username", mqtt.getUsername()).put("enabled", mqtt.isEnabled())
                 .put("reconfigExisting", mqtt.isReconfigExisting());

@@ -46,6 +46,7 @@ Convention proposée pour lever les chevauchements aux bornes du barème donné.
 - **Pause** arrête la collecte de cette vue. **Reprendre** compte uniquement les émissions à venir. **Clear** vide la liste et ses compteurs, même en pause. La réception des capteurs déclarés et les publications MQTT continuent pendant la pause.
 - **Ajouter à la whitelist** préremplit modèle et ID radio. Proposer le `rtl433Id` comme `haId` initial, modifiable avant validation. Signaler un conflit d’identité. Permettre de choisir les champs à exposer, y compris `rssi`, `snr` et `noise`, et de saisir un attribut absent de la trame.
 - Reprendre les champs d’entité du YAML existant, dont `attribute`, `name`, `type`, `rename`, `class`, `unit`, `conversion`, `value_template`, `on_value` et `off_value`. L’aperçu de la conversion locale utilise la même évaluation que le traitement des trames, sur la valeur reçue ou une valeur d’essai. Montrer le résultat ou l’erreur. Une simulation ne modifie aucune mesure et ne publie rien.
+- Les menus **HA type** et **Device class** utilisent les listes administrables sous **Administration → Entity types**. Les classes dépendent du type et restent facultatives. Les choix proviennent initialement des valeurs par défaut et de la whitelist. Les personnalisations sont enregistrées dans `gui.entityTypes` et `gui.entityClasses`. Le champ `rename` fournit la clé de sortie du topic MQTT et participe à l’identifiant HA.
 - **Remplacer l’ID** ouvre un menu avec `Suggested models/ids` (même modèle) et `All models/ids` (whitelist complète). L’utilisateur identifie le bon capteur à partir du trafic. Signaler et bloquer un modèle incompatible. Pour une cible compatible, mettre à jour uniquement son `rtl433Id` dans le YAML et appliquer le lien dès la prochaine trame. Préserver le `haId`, les entités, leurs identifiants HA et la continuité de leur historique.
 
 ### Administration et persistance
@@ -70,8 +71,9 @@ Cocher un lot après avoir vérifié son parcours. Lors de la passation, consign
 
 | Vérification | Résultat |
 | --- | --- |
-| Compilation Java 21 et `mvn package` | JAR autonome construit. 8 tests Maven réussis, dont la conservation des dernières valeurs, des commentaires YAML et des IDs avec zéros initiaux. |
+| Compilation Java 21 et `mvn package` | JAR autonome construit. 10 tests Maven réussis, dont la conservation des dernières valeurs, des commentaires YAML et des IDs avec zéros initiaux. |
 | Chromium sur bureau et émulation mobile (390 px) | Connexion, vues Sensors, Traffic et Administration, scan depuis zéro, Pause/Resume/Clear, aperçu de conversion, ajout manuel d’attribut, exposition du SNR et remplacement d’ID vérifiés avec des trames synthétiques. |
+| Types et classes | Dans Chromium, ajout d’un type et d’une classe en administration, présélection à partir de trames, sélection facultative de la classe et relecture après redémarrage du JAR. |
 | Langue et horodatages | Libellés anglais. Date de réception comparée au format natif du navigateur configuré en `de-DE` avec le fuseau `Europe/Berlin`. Le même formateur affiche les dates des mesures et des pushes. |
 | Niveaux radio | Vérification des libellés à −1, 0, 5, 10, 20, 30 et 31 dB, ainsi que des champs absents. |
 | Redémarrage du JAR | Dernières mesures, mot de passe changé et arrêts manuels persistés. Démarrage avec la source et MQTT indépendamment facultatifs. |

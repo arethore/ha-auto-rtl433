@@ -32,6 +32,17 @@ final class Settings {
                     bridge.restartSource();
                 }
                 case "mqtt" -> mqtt(body);
+                case "entity-types" -> {
+                    var types = choices(body.path("types"), "entity type");
+                    save(e -> e.set(types, "gui", "entityTypes"));
+                }
+                case "entity-classes" -> {
+                    String type = required(body, "type");
+                    if (!bridge.file.get().availableEntityTypes().contains(type))
+                        throw new IllegalArgumentException("Select an available entity type");
+                    var classes = choices(body.path("classes"), "device class");
+                    save(e -> e.set(classes, "gui", "entityClasses", new ConfigFile.Editor.MapKey(type)));
+                }
                 case "service" -> {
                     String section = required(body, "service");
                     if (!List.of("mqtt", "rtl433").contains(section)) throw new IllegalArgumentException("Unknown service");
@@ -54,6 +65,18 @@ final class Settings {
     private void save(Consumer<ConfigFile.Editor> change) throws IOException {
         bridge.file.update(change);
         bridge.revision++;
+    }
+
+    private static List<String> choices(JsonNode values, String label) {
+        if (!values.isArray()) throw new IllegalArgumentException("Expected a list of values");
+        var choices = new LinkedHashSet<String>();
+        for (JsonNode value : values) {
+            String name = value.asText("").trim();
+            if (!value.isTextual() || !name.matches("[a-zA-Z0-9_-]+"))
+                throw new IllegalArgumentException("Use letters, numbers, underscores or hyphens for " + label + " identifiers");
+            if (!choices.add(name)) throw new IllegalArgumentException("Duplicate " + label + ": " + name);
+        }
+        return List.copyOf(choices);
     }
 
     private void mqtt(ObjectNode body) throws IOException {
@@ -112,6 +135,8 @@ final class Settings {
         JsonNode entities = body.path("entities");
         if (!entities.isArray() || entities.isEmpty()) throw new IllegalArgumentException("Add at least one entity");
         var oldEntities = editing ? devices.get(index).getAllEntities() : List.<WhitelistEntry.Entity>of();
+        var availableTypes = bridge.file.get().availableEntityTypes();
+        var availableClasses = bridge.file.get().availableEntityClasses();
         if (entities.size() < oldEntities.size()) throw new IllegalArgumentException("Missing existing entity");
         Set<String> keys = new HashSet<>();
         List<Integer> changed = new ArrayList<>();
@@ -119,6 +144,16 @@ final class Settings {
         for (int j = 0; j < entities.size(); j++) {
             var entity = entities.get(j);
             String attribute = required(entity, "attribute"), type = required(entity, "type");
+            if (j >= oldEntities.size() && (!entity.path("type").isTextual() ||
+                    !availableTypes.contains(entity.get("type").textValue())))
+                throw new IllegalArgumentException("Choose a type listed under Administration → Entity types");
+            if (entity.hasNonNull("entityClass")) {
+                var name = entity.get("entityClass");
+                String oldClass = j < oldEntities.size() ? oldEntities.get(j).getEntityClass() : null;
+                if (!name.isTextual() || (!name.asText().isEmpty() && !name.asText().equals(oldClass)
+                        && !availableClasses.getOrDefault(type, List.of()).contains(name.asText())))
+                    throw new IllegalArgumentException("Choose a device class listed for " + type);
+            }
             String rename = entity.path("rename").asText("");
             String key = MqttService.sanitize(rename.isBlank() ? attribute : rename);
             if (key.isBlank() || !keys.add(key)) throw new IllegalArgumentException("Empty or duplicate entity key");

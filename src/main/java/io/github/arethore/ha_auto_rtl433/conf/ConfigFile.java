@@ -67,6 +67,8 @@ public final class ConfigFile {
     }
 
     public static final class Editor {
+        /** A user-defined map key, distinct from a bean property with YAML spelling aliases. */
+        public record MapKey(String name) {}
         private final Yaml yaml;
         private final MappingNode root;
         Editor(Yaml yaml, MappingNode root) { this.yaml = yaml; this.root = root; }
@@ -82,13 +84,14 @@ public final class ConfigFile {
                     parent = list.getValue().get(index);
                 } else {
                     MappingNode map = (MappingNode) parent;
-                    String key = (String) path[i];
+                    boolean literal = path[i] instanceof MapKey;
+                    String key = literal ? ((MapKey) path[i]).name() : (String) path[i];
                     List<NodeTuple> fields = map.getValue();
                     int index = 0;
                     while (index < fields.size()) {
                         String field = ((ScalarNode) fields.get(index).getKeyNode()).getValue();
-                        if (field.replace("_", "").equalsIgnoreCase(key.replace("_", "")) ||
-                                (key.equals("class") && field.equals("entityClass"))) break;
+                        if (field.equals(key) || (!literal && (field.replace("_", "").equalsIgnoreCase(key.replace("_", "")) ||
+                                (key.equals("class") && field.equals("entityClass"))))) break;
                         index++;
                     }
                     if (index == fields.size()) {

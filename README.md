@@ -103,6 +103,20 @@ rtl433:
   For network relays, you can point to tools such as `nc 192.168.30.4 55000`.
 - **rtl433.whitelist** – list of devices to expose. Each device entry declares a stable numeric Home Assistant identifier (`haId`) and the rtl_433 identifier it should match (`rtl433Id`). Each entity then specifies the component type (`sensor`, `binary_sensor`, …), the rtl_433 attribute to read, optional renaming/conversion, and metadata such as `device_class` or units.
 
+### Entity types and device classes
+
+In **Administration → Entity types**, edit the choices offered for new entities and save. Select a type under **Device classes for** to edit its optional classes. The lists initially include `sensor` (temperature, humidity), `binary_sensor` (battery), and values found in the whitelist. Removing a choice keeps existing entity declarations intact. The editor offers **None** for an entity without a device class.
+
+Saved choices are applied immediately and stored in the same YAML file. For example:
+
+```yaml
+gui:
+  entityTypes: [sensor, binary_sensor]
+  entityClasses:
+    sensor: [temperature, humidity]
+    binary_sensor: [battery]
+```
+
 ### Entity configuration reference
 
 For every entry in `rtl433.whitelist` you can describe one or more entities with the following keys:
@@ -110,7 +124,7 @@ For every entry in `rtl433.whitelist` you can describe one or more entities with
 | Field                    | Description                                                                                                                                                                                                |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `attribute`              | Name of the rtl_433 field to extract from the JSON payload.                                                                                                                                                |
-| `rename`                 | Optional key used to publish state topics with a different name (useful when the attribute name changes after conversion, e.g. `temperature_F` → `temperature_C`).                                         |
+| `rename`                 | Optional output key used in the MQTT state topic and HA unique ID. Defaults to `attribute`. For example, read `temperature_F`, convert to Celsius, and use `temperature_C` as the output key.                                         |
 | `name`                   | Friendly name that appears in Home Assistant.                                                                                                                                                              |
 | `type`                   | Home Assistant component type (`sensor`, `binary_sensor`, …).                                                                                                                                              |
 | `class`                  | Optional Home Assistant `device_class`.                                                                                                                                                                    |
