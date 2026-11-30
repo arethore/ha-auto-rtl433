@@ -21,7 +21,7 @@ import org.eclipse.paho.client.mqttv3.MqttClientPersistence;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
-import org.eclipse.paho.client.mqttv3.persist.MqttDefaultFilePersistence;
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -50,24 +50,19 @@ public class MqttService implements AutoCloseable {
     private final LongAdder successfulPublishes = new LongAdder();
     private volatile boolean publisherRunning;
     private volatile boolean clientConnected;
-    private volatile boolean reconnecting;
-    private final Object reconnectMonitor = new Object();
     private Thread publisherThread;
 
     public MqttService(Config.Mqtt config) throws MqttException {
         Objects.requireNonNull(config, "MQTT config is required");
         String brokerUrl = "tcp://" + config.getHost() + ":" + config.getPort();
-        MqttClientPersistence persistence = new MqttDefaultFilePersistence(
-                System.getProperty("java.io.tmpdir") + "/ha-auto-rtl433-paho");
+        MqttClientPersistence persistence = new MemoryPersistence();
         this.client = new MqttClient(brokerUrl, MqttClient.generateClientId(), persistence);
+        this.client.setTimeToWait(5000);
         this.connectOptions = buildConnectOptions(config);
         this.client.setCallback(new MqttCallbackExtended() {
             @Override
             public void connectComplete(boolean reconnect, String serverURI) {
                 clientConnected = true;
-                synchronized (reconnectMonitor) {
-                    reconnecting = false;
-                }
                 if (reconnect) {
                     LOGGER.info("Reconnected to MQTT broker {}", serverURI);
                 } else {
@@ -79,7 +74,7 @@ public class MqttService implements AutoCloseable {
             public void connectionLost(Throwable cause) {
                 clientConnected = false;
                 LOGGER.warn("MQTT connection lost", cause);
-                scheduleReconnect();
+
             }
 
             @Override
@@ -194,18 +189,17 @@ public class MqttService implements AutoCloseable {
         }
     }
 
-    public void publishState(String topic, Object value) {
+    public CompletableFuture<Void> publishState(String topic, Object value) {
         if (topic == null || topic.isBlank() || value == null) {
-            return;
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid state"));
         }
         byte[] payload = String.valueOf(value).getBytes(StandardCharsets.UTF_8);
         MqttMessage message = new MqttMessage(payload);
         message.setRetained(true);
-        publish(topic, message).exceptionally(ex -> {
-            LOGGER.warn("Failed to publish state to topic {}", topic, ex);
-            return null;
-        });
+        return publish(topic, message);
     }
+
+    public boolean isConnected() { return client.isConnected(); }
 
     @Override
     public void close() {
@@ -229,7 +223,7 @@ public class MqttService implements AutoCloseable {
         }
     }
 
-    private static String sanitize(String value) {
+    public static String sanitize(String value) {
         if (value == null) {
             return "";
         }
@@ -346,8 +340,9 @@ public class MqttService implements AutoCloseable {
 
     private MqttConnectOptions buildConnectOptions(Config.Mqtt config) {
         MqttConnectOptions options = new MqttConnectOptions();
+        options.setConnectionTimeout(4);
         options.setAutomaticReconnect(false);
-        options.setCleanSession(false);
+        options.setCleanSession(true);
         if (config.getUsername() != null && !config.getUsername().isBlank()) {
             options.setUserName(config.getUsername());
         }
@@ -387,50 +382,6 @@ public class MqttService implements AutoCloseable {
             pending.future.completeExceptionally(
                     new IllegalStateException("MQTT publisher stopped before sending message"));
         }
-    }
-
-    private void scheduleReconnect() {
-        synchronized (reconnectMonitor) {
-            if (reconnecting) {
-                return;
-            }
-            reconnecting = true;
-        }
-        Thread thread = new Thread(() -> {
-            LOGGER.info("MQTT reconnect loop started");
-            while (!clientConnected) {
-                try {
-                    LOGGER.info("Attempting MQTT reconnect...");
-                    if (!client.isConnected()) {
-                        client.reconnect();
-                    }
-                    for (int i = 0; i < 10 && !clientConnected; i++) {
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
-                    }
-                    if (clientConnected) {
-                        LOGGER.info("MQTT reconnect successful");
-                    }
-                } catch (MqttException e) {
-                    LOGGER.warn("MQTT reconnect attempt failed", e);
-                    try {
-                        Thread.sleep(2000);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-            }
-            synchronized (reconnectMonitor) {
-                reconnecting = false;
-            }
-        }, "mqtt-reconnect");
-        thread.setDaemon(true);
-        thread.start();
     }
 
     private CompletableFuture<Void> publish(String topic, MqttMessage message) {

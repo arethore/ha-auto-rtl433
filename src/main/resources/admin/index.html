@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>rtl_433 · Administration</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <strong class="brand"
+          ><span class="radio" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span> rtl_433
+          <em>Console</em></strong
+        >
+        <nav aria-label="Main navigation" hidden>
+          <button data-view="sensors">Sensors</button><button data-view="traffic">Traffic</button
+          ><button data-view="admin">Administration</button>
+        </nav>
+        <button id="logout" class="quiet" hidden>Sign out</button>
+      </div>
+    </header>
+    <main>
+      <section id="login" class="login panel" hidden>
+        <div class="tuner" aria-hidden="true"><div class="target"></div></div>
+        <div class="loginBody">
+          <h1>Admin sign in</h1>
+          <form id="loginForm">
+            <label
+              >Password<input
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required /></label
+            ><button class="primary">Sign in</button>
+          </form>
+        </div>
+      </section>
+      <div id="message" role="status" hidden></div>
+      <section id="sensors" hidden>
+        <div class="heading">
+          <h1>Sensor overview</h1>
+          <button id="openTraffic" class="primary">
+            Open live traffic <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div class="metrics">
+          <div class="metric accent">
+            <span>Registered sensors</span><strong id="deviceCount">0</strong><small id="seenCount"></small>
+          </div>
+          <div class="metric">
+            <span>Radio receiver</span><strong id="summaryRadio"></strong><small>rtl_433</small>
+          </div>
+          <div class="metric">
+            <span>MQTT broker</span><strong id="summaryMqtt"></strong><small id="brokerHost"></small>
+          </div>
+        </div>
+        <div class="panel scroll">
+          <table>
+            <caption>
+              Registered sensors
+            </caption>
+            <thead>
+              <tr>
+                <th>Sensor</th>
+                <th>Latest readings</th>
+                <th>Last received</th>
+                <th>Radio signal</th>
+                <th><span class="sr">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="sensorRows"></tbody>
+          </table>
+          <div id="noDevices" class="empty">
+            Your sensor list is empty. Open live traffic to register a sensor.
+          </div>
+        </div>
+      </section>
+      <section id="traffic" hidden>
+        <div class="heading">
+          <h1>Live traffic</h1>
+          <div class="actions">
+            <span id="scanStatus" role="status"></span><button id="pause">Pause</button
+            ><button id="clear">Clear</button>
+          </div>
+        </div>
+        <div class="panel scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Model / Radio ID</th>
+                <th>Last frame</th>
+                <th>Frames</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="trafficRows"></tbody>
+          </table>
+          <div id="noTraffic" class="empty">Waiting for the first frame in this capture.</div>
+        </div>
+      </section>
+      <section id="admin" hidden>
+        <h1>Administration</h1>
+        <div class="settings">
+          <article class="panel">
+            <div class="cardhead">
+              <h2>Radio receiver</h2>
+              <span id="radioStatus" class="badge"></span>
+            </div>
+            <form id="sourceForm">
+              <label
+                >Receiver command<input
+                  name="process"
+                  placeholder="rtl_433 -F json -M level"
+                  spellcheck="false" /></label
+              ><button class="primary">Save</button>
+            </form>
+            <div class="controls" data-service="rtl433"></div>
+          </article>
+          <article class="panel">
+            <div class="cardhead">
+              <h2>MQTT broker</h2>
+              <span id="mqttStatus" class="badge"></span>
+            </div>
+            <form id="mqttForm">
+              <div class="pair">
+                <label>Host<input name="host" autocomplete="off" /></label
+                ><label>Port<input name="port" type="number" min="1" max="65535" required /></label>
+              </div>
+              <label>Username<input name="username" autocomplete="off" /></label
+              ><label
+                >MQTT password<input
+                  name="password"
+                  type="password"
+                  placeholder="Leave blank to keep saved password"
+                  autocomplete="new-password" /></label
+              ><label class="inline"
+                ><input name="removePassword" type="checkbox" /> Clear saved MQTT password</label
+              ><button class="primary">Save</button>
+            </form>
+            <div class="controls" data-service="mqtt"></div>
+            <label class="inline mode"
+              ><input id="mode" type="checkbox" /> Update existing Home Assistant entities
+              <code>reconfigExisting</code></label
+            >
+          </article>
+          <article class="panel">
+            <h2>Administrator access</h2>
+            <form id="passwordForm">
+              <label
+                >Current password<input
+                  name="current"
+                  type="password"
+                  autocomplete="current-password"
+                  required /></label
+              ><label
+                >New password<input
+                  name="password"
+                  type="password"
+                  autocomplete="new-password"
+                  required /></label
+              ><button>Change password</button>
+            </form>
+          </article>
+        </div>
+      </section>
+    </main>
+    <dialog id="editor" aria-labelledby="editorTitle">
+      <form id="deviceForm">
+        <div class="cardhead">
+          <h2 id="editorTitle"></h2>
+          <button type="button" class="quiet close">Close</button>
+        </div>
+        <div class="pair">
+          <label>Model<input name="model" readonly /></label
+          ><label>Radio ID<input name="rtl433Id" readonly /></label>
+        </div>
+        <div class="pair">
+          <label>Sensor name<input name="name" required /></label
+          ><label>Home Assistant ID<input name="haId" required /></label>
+        </div>
+        <h3>Entities</h3>
+        <div id="fields"></div>
+        <button id="manual" type="button">Add an attribute manually</button>
+        <p class="formError" role="alert"></p>
+        <footer><button class="primary">Save sensor</button></footer>
+      </form>
+    </dialog>
+    <dialog id="replacement" aria-labelledby="replaceTitle">
+      <form id="replaceForm">
+        <div class="cardhead">
+          <h2 id="replaceTitle">Replace radio ID</h2>
+          <button type="button" class="quiet close">Close</button>
+        </div>
+        <p id="incoming"></p>
+        <label>Registered sensor<select name="target" required></select></label>
+        <p class="formError" role="alert"></p>
+        <footer><button class="primary">Confirm replacement</button></footer>
+      </form>
+    </dialog>
+  </body>
+</html>

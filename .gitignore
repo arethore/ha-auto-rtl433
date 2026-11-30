@@ -21,3 +21,7 @@ Thumbs.db
 
 # JetBrains and VSCode launch configs
 /.launches/
+
+# Local admin configuration and saved readings
+/config.yaml
+*.yaml.state.json

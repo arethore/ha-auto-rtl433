@@ -10,8 +10,25 @@ import java.util.List;
  */
 public class Config {
     private Logback logback = new Logback();
-    private Mqtt mqtt;
-    private Rtl433 rtl433;
+    private Gui gui = new Gui();
+    private Mqtt mqtt = new Mqtt();
+
+    public Gui getGui() { return gui; }
+    public void setGui(Gui gui) { this.gui = gui == null ? new Gui() : gui; }
+
+    public static class Gui {
+        private int port = 8080;
+        private String bind = "0.0.0.0";
+        public String getBind() { return bind; }
+        public void setBind(String bind) { this.bind = bind; }
+        private String passwordHash;
+        public int getPort() { return port; }
+        public void setPort(int port) { this.port = port; }
+        public String getPasswordHash() { return passwordHash; }
+        public void setPasswordHash(String hash) { passwordHash = hash; }
+    }
+
+    private Rtl433 rtl433 = new Rtl433();
 
     public Logback getLogback() {
         return logback;
@@ -26,7 +43,7 @@ public class Config {
     }
 
     public void setMqtt(Mqtt mqtt) {
-        this.mqtt = mqtt;
+        this.mqtt = mqtt == null ? new Mqtt() : mqtt;
     }
 
     public Rtl433 getRtl433() {
@@ -34,7 +51,7 @@ public class Config {
     }
 
     public void setRtl433(Rtl433 rtl433) {
-        this.rtl433 = rtl433;
+        this.rtl433 = rtl433 == null ? new Rtl433() : rtl433;
     }
 
     /**
@@ -119,9 +136,15 @@ public class Config {
      * MQTT connection and behaviour settings used by both the data publisher
      * and the availability monitor.
      */
-    public static class Mqtt {
+    public static class Service {
+        private boolean enabled = true;
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    }
+
+    public static class Mqtt extends Service {
         private String host;
-        private int port;
+        private int port = 1883;
         private String username;
         private String password;
         private boolean reconfigExisting;
@@ -189,9 +212,9 @@ public class Config {
      * rtl_433 related options including the command to execute and the device
      * whitelist that drives entity generation.
      */
-    public static class Rtl433 {
+    public static class Rtl433 extends Service {
         private String process;
-        private List<WhitelistEntry> whitelist;
+        private List<WhitelistEntry> whitelist = new ArrayList<>();
 
         public String getProcess() {
             return process;
@@ -206,7 +229,7 @@ public class Config {
         }
 
         public void setWhitelist(List<WhitelistEntry> whitelist) {
-            this.whitelist = whitelist;
+            this.whitelist = whitelist == null ? new ArrayList<>() : whitelist;
         }
 
         /**

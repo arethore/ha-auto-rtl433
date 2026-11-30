@@ -11,7 +11,7 @@ It loads a simple YAML file that describes your whitelist, translates each messa
 - Auto-discovers Home Assistant entities from rtl_433 payloads.
 - Applies flexible conversions using AviatorScript expressions.
 - Keeps a lightweight yet resilient MQTT connection with automatic recovery.
-- Leverages virtual threads for concurrent JSON decoding without blocking.
+- Includes a LAN admin console with live traffic inspection and persistent local readings.
 
 ```mermaid
 flowchart LR
@@ -20,34 +20,37 @@ flowchart LR
     mqtt --> ha[Home Assistant<br/>MQTT discovery]
 ```
 
-## Getting started in 60 seconds
+## Start the admin console
+
+Use Java 21 or later. Make a working copy of the minimal configuration in a directory writable by the service account.
 
 ```bash
-git clone https://github.com/arethore/ha-auto-rtl433.git
-cd ha-auto-rtl433
 mvn package
-java -jar target/ha-auto-rtl433-X.Y.Z-all.jar example_config/config.yaml
-# where X.Y.Z is the version produced by Maven (see `target/`)
+cp -n example_config/minimal.yaml config.yaml
+java -jar target/ha-auto-rtl433-1.1.1-SNAPSHOT-all.jar config.yaml
 ```
 
-## How it works
+Open `http://<server-address>:8080` and sign in with the initial password `admin`. Change it under **Administration → Administrator access**. The authenticated console can configure and launch a process under the service account. Use it on your trusted LAN. For HTTPS access, put it behind an HTTPS reverse proxy. Set `gui.bind: 127.0.0.1` for a loopback-only listener, or set `gui.port` to change the port. The default listener accepts LAN connections.
 
-1. The application launches the command configured under `rtl433.process` (for example `/bin/sh -c 'sudo rtl_433 -F json 2>/dev/null'`).  
-   In environments where rtl_433 already streams JSON elsewhere, the command can be any alternative, such as `nc` pointing to a remote host.
-2. Every JSON line emitted by rtl_433 is parsed, matched against the configured whitelist, and converted into Home Assistant discovery payloads.
-3. MQTT discovery entities are provisioned (or updated) under `homeassistant/<component>/<unique_id>/config`.  
-   State updates are published to `rtl_433/devices/<model_haId>/<attribute>/state`, where `<model_haId>` is the sanitized combination of the rtl_433 `model` and the configured numeric `haId`.
-4. A dedicated availability connection publishes `online`/`offline` to `rtl_433/service/status`, and each entity advertises this topic as its `availability_topic`.
+- **Sensors** shows each declared device, last readings and reception times per entity, radio levels, and the delivery result for each measurement. The console uses English labels and formats timestamps in the browser’s locale and time zone. Signal quality follows SNR. Include `-M level` in your receiver command to obtain RSSI, SNR and noise.
+- **Traffic** starts a fresh capture when opened. Pause stops collection for that view. Resume starts with new frames and Clear empties the list. Select a frame to register its attributes or replace the radio ID of an existing device of the same model after a battery change. The stable HA ID and entity identities survive the change.
+- **Administration** controls the receiver and MQTT independently. Save a command such as `rtl_433 -F json -M level` to start reception. The first launch needs neither radio hardware nor a broker. A manual stop persists in the corresponding YAML section as `enabled: false`. Enable **Update existing Home Assistant entities** to publish current discovery metadata immediately and propagate edits while running.
 
-The first execution should be run manually so that Home Assistant creates the devices with deterministic identifiers.  
-You can then enable the `reconfigExisting` flag and run the service again (for example as a systemd unit).  
-On the second run the application rewrites the discovery payloads with friendly names while preserving the same IDs.
+The console writes configuration changes atomically to the YAML file passed at launch. Latest readings and push timestamps live in a sibling file, e.g. `config.yaml.state.json`. Back up both files to preserve configuration and local state. A broker outage leaves local reception running. MQTT resumes with future measurements after reconnection.
 
-## Prerequisites
+### Try it without hardware or MQTT
 
-- Java 21 or later
-- An MQTT broker reachable from the host running the application
-- An rtl_433 setup that can produce JSON (`rtl_433 -F json` or any equivalent stream)
+Create an empty file with `touch frames.jsonl`. In **Administration**, set the receiver command to `tail -n 0 -f /absolute/path/to/frames.jsonl`. Open **Traffic** and append a sample from another terminal in the file’s directory.
+
+```bash
+echo '{"model":"Demo-TH","id":"001","temperature_F":68,"humidity":54,"rssi":-28,"snr":16,"noise":-44}' >> frames.jsonl
+```
+
+Choose **Add to whitelist**, select the fields and save. Append another sample to see its local readings in **Sensors**. To test a battery change, emit a new ID with the same model, use **Replace ID**, then emit the new ID again.
+
+## MQTT discovery
+
+When configured, the bridge publishes retained discovery payloads under `homeassistant/<component>/<unique_id>/config`, measurements under `rtl_433/devices/<model_haId>/<attribute>/state`, and availability under `rtl_433/service/status`. The first discovery uses deterministic IDs. Switch on `mqtt.reconfigExisting` in the console to apply friendly names to known entities. Configuration updates made during a disconnection apply when the broker reconnects.
 
 ## Configuration
 
@@ -117,19 +120,6 @@ For every entry in `rtl433.whitelist` you can describe one or more entities with
 | `on_value` / `off_value` | Optional payloads for binary sensors when you prefer to map values before they reach Home Assistant.                                                                                                       |
 
 You can combine `conversion` and `value_template`: the conversion runs first in the JVM, then the resulting value is handed to Home Assistant which can still apply a template if desired.
-
-## Building and running
-
-```bash
-mvn package
-java -jar target/ha-auto-rtl433-0.0.1-SNAPSHOT.jar /path/to/config.yaml
-```
-
-## Service deployment tips
-
-1. Run the application once manually without `reconfigExisting`. Confirm your devices appear in Home Assistant.
-2. Enable `reconfigExisting: true` so the app refreshes friendly names and other metadata while keeping IDs stable.
-3. Wrap the second run in your preferred service manager (systemd, Docker, supervisord, …). The built-in MQTT availability topic (`rtl_433/service/status`) helps you monitor uptime.
 
 ## License
 
