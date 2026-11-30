@@ -19,9 +19,10 @@ let state,
   candidate,
   adminRevision;
 let polling = false;
+let overviewRequest;
 const traffic = new Map();
 
-async function api(path, body) {
+async function api(path, body, signal) {
   const options =
     body === undefined
       ? {}
@@ -30,7 +31,7 @@ async function api(path, body) {
           headers: { "Content-Type": "application/json", "X-Admin-Request": "1" },
           body: JSON.stringify(body),
         };
-  const response = await fetch("/api/" + path, options);
+  const response = await fetch("/api/" + path, { ...options, signal });
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && path !== "login") navigate("login");
@@ -52,6 +53,7 @@ function button(label, fn) {
   return b;
 }
 function navigate(next) {
+  overviewRequest?.abort();
   if (stream) {
     stream.close();
     stream = null;
@@ -65,7 +67,11 @@ function navigate(next) {
     else b.removeAttribute("aria-current");
   });
   notice();
-  if (next === "sensors") renderSensors();
+  if (next === "sensors") {
+    $("#overviewLive").checked = true;
+    renderSensors();
+    followOverview();
+  }
   if (next === "admin") fillAdmin();
   if (next === "traffic") {
     traffic.clear();
@@ -76,17 +82,44 @@ function navigate(next) {
   if (next === "login") $("#loginForm [name=password]").focus();
 }
 let previousSensors = "";
-async function refresh() {
-  const data = await api("state");
-  if (state && data.revision < state.revision) return;
+async function refresh(path = "state", signal) {
+  const data = await api(path, undefined, signal);
+  if (
+    signal?.aborted ||
+    (state && (data.revision < state.revision || data.readingVersion < state.readingVersion))
+  )
+    return;
   state = data;
   if (view === "admin") renderStatus();
-  if (view === "sensors") {
+  if (view === "sensors" && $("#overviewLive").checked) {
     const current = JSON.stringify(data);
     if (current !== previousSensors) renderSensors();
     previousSensors = current;
   }
 }
+
+async function followOverview() {
+  overviewRequest?.abort();
+  if (!$("#overviewLive").checked) return;
+  overviewRequest = new AbortController();
+  const { signal } = overviewRequest;
+  let path = "state";
+  while (!signal.aborted) {
+    let delay = 100;
+    try {
+      await refresh(path, signal);
+      if (signal.aborted) return;
+      path = "state?after=" + state.readingVersion;
+    } catch (e) {
+      if (signal.aborted) return;
+      notice(e.message);
+      delay = 2000;
+    }
+    // Coalesce bursts while keeping at most one overview request in flight.
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+}
+$("#overviewLive").onchange = followOverview;
 function submit(form, fn) {
   form.onsubmit = async (event) => {
     event.preventDefault();
@@ -528,7 +561,7 @@ submit($("#replaceForm"), async (form) => {
     if (e.message !== "Sign in required") notice(e.message);
   }
   setInterval(async () => {
-    if (view === "login" || polling) return;
+    if (view === "login" || view === "sensors" || polling) return;
     polling = true;
     try {
       await refresh();

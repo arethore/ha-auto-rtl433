@@ -92,7 +92,15 @@ final class AdminServer implements AutoCloseable {
             }
         } else {
             if (!valid(token)) { error(x,401,"Sign in required"); return; }
-            if (method.equals("GET") && path.equals("/api/state")) { json(x,200,bridge.snapshot()); return; }
+            if (method.equals("GET") && path.equals("/api/state")) {
+                String query = x.getRequestURI().getQuery();
+                if (query != null && query.startsWith("after=")) {
+                    json(x, 200, bridge.snapshotAfter(Long.parseLong(query.substring(6))));
+                } else {
+                    json(x, 200, bridge.snapshot());
+                }
+                return;
+            }
             if (method.equals("GET") && path.equals("/api/traffic")) { traffic(x,token); return; }
             if (!method.equals("POST")) { error(x,405,"Method not allowed"); return; }
             switch (path) {

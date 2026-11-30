@@ -42,9 +42,14 @@
       <section id="sensors" hidden>
         <div class="heading">
           <h1>Sensor overview</h1>
-          <button id="openTraffic" class="primary">
-            Open live traffic <span aria-hidden="true">↗</span>
-          </button>
+          <div class="actions">
+            <label class="inline liveSwitch"
+              ><input id="overviewLive" type="checkbox" role="switch" checked />Live updates</label
+            >
+            <button id="openTraffic" class="primary">
+              Open live traffic <span aria-hidden="true">↗</span>
+            </button>
+          </div>
         </div>
         <div class="metrics">
           <div class="metric accent">

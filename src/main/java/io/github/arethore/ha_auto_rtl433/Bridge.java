@@ -22,6 +22,7 @@ final class Bridge implements AutoCloseable {
     private Process source;
     private String sourceStatus = "Stopped";
     private boolean dirty;
+    private long readingVersion;
     long revision;
 
     Bridge(ConfigFile file) throws IOException {
@@ -118,7 +119,6 @@ final class Bridge implements AutoCloseable {
             for (String level : List.of("snr", "rssi", "noise")) state.set(level, frame.path(level).isMissingNode()
                     ? JSON.nullNode() : frame.get(level));
             var readings = state.withObjectProperty("measurements");
-            dirty = true;
             for (var entity : device.getAllEntities()) {
                 JsonNode raw = frame.get(entity.getAttribute());
                 if (raw == null || raw.isNull()) continue;
@@ -144,18 +144,32 @@ final class Bridge implements AutoCloseable {
                         synchronized (Bridge.this) {
                             if (failure == null) ((ObjectNode) readings.get(key)).put("okAt", System.currentTimeMillis());
                             sample.put("push", failure == null ? "OK" : "NOK");
-                            dirty = true;
+                            readingsChanged();
                         }
                     });
                 }
             }
+            readingsChanged();
             break;
         }
     }
 
+    // Called with the bridge lock held after a frame or MQTT completion.
+    private void readingsChanged() {
+        dirty = true;
+        readingVersion++;
+        notifyAll();
+    }
+
+    synchronized ObjectNode snapshotAfter(long previousVersion) throws InterruptedException {
+        // The timeout also refreshes broker and receiver status during radio silence.
+        if (previousVersion == readingVersion) wait(2000);
+        return snapshot();
+    }
+
     synchronized ObjectNode snapshot() {
         var config = file.get();
-        var root = JSON.createObjectNode().put("revision", revision).put("sourceStatus", sourceStatus)
+        var root = JSON.createObjectNode().put("revision", revision).put("readingVersion", readingVersion).put("sourceStatus", sourceStatus)
                 .put("mqttStatus", broker.status());
         var mqtt = config.getMqtt();
         root.putObject("mqtt").put("host", mqtt.getHost()).put("port", mqtt.getPort())

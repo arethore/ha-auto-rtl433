@@ -294,6 +294,43 @@ input[readonly] {
 input[type="checkbox"] {
   accent-color: var(--accent);
 }
+.liveSwitch {
+  cursor: pointer;
+  min-height: 36px;
+}
+.liveSwitch input {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #62726c;
+  cursor: pointer;
+}
+.liveSwitch input::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+}
+.liveSwitch input:checked {
+  background: var(--accent);
+}
+.liveSwitch input:checked::before {
+  transform: translateX(14px);
+}
+@media (forced-colors: active) {
+  .liveSwitch input {
+    appearance: auto;
+  }
+  .liveSwitch input::before {
+    display: none;
+  }
+}
 .login {
   max-width: 400px;
   margin: 9vh auto;

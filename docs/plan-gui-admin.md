@@ -22,6 +22,8 @@ La GUI est en anglais. Son tableau s’adapte aux écrans mobiles. Les horodatag
 
 ### Capteurs déclarés
 
+- **Live updates** est activé à l’ouverture de Sensor overview. Chaque réception déclarée ou résultat de publication réveille la vue. Désactiver le commutateur fige le tableau dans cet onglet. Le réactiver charge immédiatement les dernières données locales.
+
 - Afficher une ligne par déclaration de `rtl433.whitelist`, même avant la première réception (« Jamais reçu »). Indiquer l’heure de dernière réception du capteur.
 - Conserver pour chaque entité sa dernière valeur locale et son heure de réception, y compris après redémarrage. Si une trame contient seulement la température, l’humidité garde sa valeur et son propre horodatage.
 - Afficher RSSI, SNR et bruit lorsque la trame les fournit. La qualité dépend du SNR et s’affiche avec un libellé et une couleur. Une valeur absente apparaît comme indisponible. Conseiller `rtl_433 -M level` lorsque les niveaux manquent.
