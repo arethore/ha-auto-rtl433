@@ -180,9 +180,14 @@ final class AdminServer implements AutoCloseable {
     private static void json(HttpExchange x,int status,Object object) throws IOException {
         response(x,status,"application/json",Bridge.JSON.writeValueAsBytes(object));
     }
-    private static void response(HttpExchange x,int status,String type,byte[] data) throws IOException {
+    private static void response(HttpExchange x,int status,String type,byte[] data) {
         x.getResponseHeaders().set("Content-Type",type + "; charset=utf-8");
-        x.sendResponseHeaders(status,data.length);
-        x.getResponseBody().write(data);
+        try {
+            x.sendResponseHeaders(status,data.length);
+            x.getResponseBody().write(data);
+        } catch (IOException ex) {
+            // Navigation can cancel a live request before its snapshot is ready to send.
+            LOG.debug("Could not deliver HTTP {} for {}: {}", status, x.getRequestURI().getPath(), ex.getMessage());
+        }
     }
 }
