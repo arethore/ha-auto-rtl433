@@ -28,7 +28,7 @@ To build from source, use Maven and JDK 21 or later. Run the following commands 
 ```bash
 mvn package
 cp -n example_config/minimal.yaml config.yaml
-java -jar target/ha-auto-rtl433-1.1.1-SNAPSHOT-all.jar config.yaml
+java -jar target/ha-auto-rtl433-1.2.0-all.jar config.yaml
 ```
 
 Open `http://<server-address>:8080` and sign in with the initial password `admin`. Change it under **Administration → Access**. The authenticated console can configure and launch a process under the service account. Use it on your trusted LAN. For HTTPS access, put it behind an HTTPS reverse proxy. Set `gui.bind: 127.0.0.1` for a loopback-only listener, or set `gui.port` to change the port. The default listener accepts LAN connections.

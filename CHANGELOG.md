@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - Monitor declared sensors in the browser. The live overview shows the latest local value and reception time for each entity, radio signal quality and the outcome of its last MQTT publish.
 - Capture traffic, pause or clear it, and register sensors from the latest values observed for each model and radio ID. Fields from separate frames can be selected together.
