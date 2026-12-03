@@ -7,6 +7,8 @@
 
 See the [changelog](CHANGELOG.md) for user-facing changes.
 
+The [GitHub releases](https://github.com/arethore/ha-auto-rtl433/releases) include the runnable `-all.jar` and its SHA-256 checksum starting with v1.2.0. Maintainers publish a version by merging the versioned POM and changelog into `main`, then pushing its matching `vX.Y.Z` tag. The release workflow runs the Maven tests before uploading the files.
+
 ## Features
 
 - Auto-discovers Home Assistant entities from rtl_433 payloads.
