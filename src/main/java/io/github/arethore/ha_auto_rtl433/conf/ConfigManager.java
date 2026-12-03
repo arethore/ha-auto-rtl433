@@ -1,7 +1,5 @@
 package io.github.arethore.ha_auto_rtl433.conf;
 
-import java.io.FileInputStream;
-import java.io.InputStream;
 import java.util.Optional;
 
 import org.yaml.snakeyaml.LoaderOptions;
@@ -30,6 +28,14 @@ public enum ConfigManager {
     }
 
     public void setConfig(Optional<String> configPath) {
+        try {
+            config = parse(java.nio.file.Files.readString(java.nio.file.Path.of(configPath.orElseThrow())));
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid configuration file", e);
+        }
+    }
+
+    public static Config parse(String document) {
         LoaderOptions options = new LoaderOptions();
         Constructor constructor = new Constructor(Config.class, options);
         RelaxedPropertyUtils propertyUtils = new RelaxedPropertyUtils();
@@ -44,16 +50,7 @@ public enum ConfigManager {
         whitelistDesc.addPropertyParameters("entities", Config.Rtl433.WhitelistEntry.Entity.class);
         constructor.addTypeDescription(whitelistDesc);
 
-        if (configPath.isEmpty() || configPath.get().isBlank()) {
-            throw new IllegalArgumentException("Configuration file path is required. Pass the YAML path as argument 0.");
-        }
-
-        Yaml yaml = new Yaml(constructor);
-        try (InputStream input = new FileInputStream(configPath.get())) {
-            this.config = yaml.loadAs(input, Config.class);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to load config", e);
-        }
+        return new Yaml(constructor).loadAs(document, Config.class);
     }
 
     private static final class RelaxedPropertyUtils extends PropertyUtils {

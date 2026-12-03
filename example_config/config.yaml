@@ -20,7 +20,7 @@ mqtt:
   availabilityHeartbeatSeconds: 60
 
 rtl433:
-  process: "/bin/sh -c 'sudo rtl_433 -F json 2>/dev/null'"
+  process: "rtl_433 -F json -M level"
   whitelist:
     - model: Esperanza-EWS
       haId: '001'
@@ -39,8 +39,8 @@ rtl433:
           type: binary_sensor
           rename: battery
           class: battery
-          on_value: ON
-          off_value: OFF
+          on_value: "ON"
+          off_value: "OFF"
           value_template: "{{ 'ON' if value | int == 1 else 'OFF' }}"
     - model: Esperanza-EWS
       haId: '002'

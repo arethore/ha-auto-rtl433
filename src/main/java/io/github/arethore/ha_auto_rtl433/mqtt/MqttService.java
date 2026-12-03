@@ -5,7 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +21,7 @@ import org.eclipse.paho.client.mqttv3.MqttClientPersistence;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
-import org.eclipse.paho.client.mqttv3.persist.MqttDefaultFilePersistence;
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -42,7 +42,7 @@ public class MqttService implements AutoCloseable {
     private static final int DEFAULT_QUEUE_CAPACITY = 256;
 
     private final MqttClient client;
-    private final Set<String> knownEntities = ConcurrentHashMap.newKeySet();
+    private final Map<String, ObjectNode> knownEntities = new ConcurrentHashMap<>();
     private final BlockingQueue<PublishRequest> publishQueue;
     private final MqttConnectOptions connectOptions;
     private final int queueCapacity;
@@ -50,24 +50,19 @@ public class MqttService implements AutoCloseable {
     private final LongAdder successfulPublishes = new LongAdder();
     private volatile boolean publisherRunning;
     private volatile boolean clientConnected;
-    private volatile boolean reconnecting;
-    private final Object reconnectMonitor = new Object();
     private Thread publisherThread;
 
     public MqttService(Config.Mqtt config) throws MqttException {
         Objects.requireNonNull(config, "MQTT config is required");
         String brokerUrl = "tcp://" + config.getHost() + ":" + config.getPort();
-        MqttClientPersistence persistence = new MqttDefaultFilePersistence(
-                System.getProperty("java.io.tmpdir") + "/ha-auto-rtl433-paho");
+        MqttClientPersistence persistence = new MemoryPersistence();
         this.client = new MqttClient(brokerUrl, MqttClient.generateClientId(), persistence);
+        this.client.setTimeToWait(5000);
         this.connectOptions = buildConnectOptions(config);
         this.client.setCallback(new MqttCallbackExtended() {
             @Override
             public void connectComplete(boolean reconnect, String serverURI) {
                 clientConnected = true;
-                synchronized (reconnectMonitor) {
-                    reconnecting = false;
-                }
                 if (reconnect) {
                     LOGGER.info("Reconnected to MQTT broker {}", serverURI);
                 } else {
@@ -79,7 +74,7 @@ public class MqttService implements AutoCloseable {
             public void connectionLost(Throwable cause) {
                 clientConnected = false;
                 LOGGER.warn("MQTT connection lost", cause);
-                scheduleReconnect();
+
             }
 
             @Override
@@ -108,7 +103,17 @@ public class MqttService implements AutoCloseable {
             if (parts.length >= 4) {
                 String component = parts[1];
                 String uniqueId = parts[2];
-                knownEntities.add(component + "/" + uniqueId);
+                String key = component + "/" + uniqueId;
+                if (message.getPayload().length == 0) {
+                    knownEntities.remove(key);
+                } else {
+                    try {
+                        if (MAPPER.readTree(message.getPayload()) instanceof ObjectNode discovery)
+                            knownEntities.put(key, discovery);
+                    } catch (java.io.IOException ex) {
+                        LOGGER.debug("Ignoring invalid discovery payload at {}", topic);
+                    }
+                }
             }
         };
 
@@ -131,12 +136,17 @@ public class MqttService implements AutoCloseable {
         return ensureEntityConfig(deviceEntry, entity, false, false);
     }
 
-    public String ensureEntityConfig(Config.Rtl433.WhitelistEntry deviceEntry,
+    public synchronized String ensureEntityConfig(Config.Rtl433.WhitelistEntry deviceEntry,
             Config.Rtl433.WhitelistEntry.Entity entity, boolean force, boolean useFriendlyNames) {
         EntityIdentifiers identifiers = resolveIdentifiers(deviceEntry, entity);
         String key = identifiers.component + "/" + identifiers.uniqueId;
 
-        if (!force && knownEntities.contains(key)) {
+        String topic = "homeassistant/" + key + "/config";
+        ObjectNode known = knownEntities.get(key);
+        if (!force && known != null) {
+            if (entity.getHaKey() != null && !identifiers.stateTopic.equals(known.path("state_topic").asText())) {
+                publishDiscovery(key, topic, known.deepCopy().put("state_topic", identifiers.stateTopic));
+            }
             return identifiers.stateTopic;
         }
 
@@ -149,43 +159,48 @@ public class MqttService implements AutoCloseable {
                 ? firstNonBlank(deviceEntry.getName(), identifiers.deviceKey)
                 : identifiers.deviceKey;
         String entityName = useFriendlyNames
-                ? firstNonBlank(entity.getName(), identifiers.sanitizedAttribute)
-                : identifiers.sanitizedAttribute;
+                ? firstNonBlank(entity.getName(), identifiers.identityKey)
+                : identifiers.identityKey;
 
         ObjectNode root = buildDiscoveryPayload(entity, identifiers, manufacturer, modelName, deviceName,
                 entityName);
 
-        String topic = "homeassistant/" + identifiers.component + "/" + identifiers.uniqueId + "/config";
+        publishDiscovery(key, topic, root);
+        return identifiers.stateTopic;
+    }
+
+    private void publishDiscovery(String key, String topic, ObjectNode root) {
         try {
             byte[] payload = MAPPER.writeValueAsBytes(root);
             MqttMessage message = new MqttMessage(payload);
             message.setRetained(true);
             publish(topic, message).join();
-            knownEntities.add(key);
-            LOGGER.info("Registered Home Assistant entity {} at {}", identifiers.uniqueId, topic);
+            knownEntities.put(key, root);
+            LOGGER.info("Published Home Assistant discovery at {}", topic);
         } catch (Exception e) {
             throw new RuntimeException("Failed to publish entity config for topic " + topic, e);
         }
-
-        return identifiers.stateTopic;
     }
 
     public boolean isEntityKnown(String component, String uniqueId) {
-        return knownEntities.contains(component + "/" + uniqueId);
+        return knownEntities.containsKey(component + "/" + uniqueId);
     }
 
     public void reconfigureExisting(List<Config.Rtl433.WhitelistEntry> entries) {
+        reconfigureExisting(entries, true);
+    }
+
+    public void reconfigureExisting(List<Config.Rtl433.WhitelistEntry> entries, boolean refreshMetadata) {
         if (entries == null) {
             return;
         }
-        LOGGER.info("Reconfiguring Home Assistant entities using friendly names...");
         for (Config.Rtl433.WhitelistEntry entry : entries) {
             entry.getAllEntities().forEach(entity -> {
                 try {
                     EntityIdentifiers identifiers = resolveIdentifiers(entry, entity);
                     String key = identifiers.component + "/" + identifiers.uniqueId;
-                    if (knownEntities.contains(key)) {
-                        ensureEntityConfig(entry, entity, true, true);
+                    if (knownEntities.containsKey(key) && (refreshMetadata || entity.getHaKey() != null)) {
+                        ensureEntityConfig(entry, entity, refreshMetadata, refreshMetadata);
                     }
                 } catch (RuntimeException ex) {
                     LOGGER.warn("Failed to reconfigure entity {}/{}", entry.getModel(), entity.getAttribute(), ex);
@@ -194,18 +209,17 @@ public class MqttService implements AutoCloseable {
         }
     }
 
-    public void publishState(String topic, Object value) {
+    public CompletableFuture<Void> publishState(String topic, Object value) {
         if (topic == null || topic.isBlank() || value == null) {
-            return;
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid state"));
         }
         byte[] payload = String.valueOf(value).getBytes(StandardCharsets.UTF_8);
         MqttMessage message = new MqttMessage(payload);
         message.setRetained(true);
-        publish(topic, message).exceptionally(ex -> {
-            LOGGER.warn("Failed to publish state to topic {}", topic, ex);
-            return null;
-        });
+        return publish(topic, message);
     }
+
+    public boolean isConnected() { return client.isConnected(); }
 
     @Override
     public void close() {
@@ -229,7 +243,7 @@ public class MqttService implements AutoCloseable {
         }
     }
 
-    private static String sanitize(String value) {
+    public static String sanitize(String value) {
         if (value == null) {
             return "";
         }
@@ -315,21 +329,25 @@ public class MqttService implements AutoCloseable {
         return root;
     }
 
-    private EntityIdentifiers resolveIdentifiers(Config.Rtl433.WhitelistEntry deviceEntry,
+    public static String outputKey(String attribute, String rename) {
+        return sanitize(firstNonBlank(rename, attribute));
+    }
+
+    public static String identityKey(Config.Rtl433.WhitelistEntry.Entity entity) {
+        return firstNonBlank(entity.getHaKey(), outputKey(entity.getAttribute(), entity.getRename()));
+    }
+
+    static EntityIdentifiers resolveIdentifiers(Config.Rtl433.WhitelistEntry deviceEntry,
             Config.Rtl433.WhitelistEntry.Entity entity) {
         String component = requireNonBlank(entity.getType(), "Entity type is required");
-        String attributeKey = entity.getRename();
-        if (attributeKey == null || attributeKey.isBlank()) {
-            attributeKey = requireNonBlank(entity.getAttribute(), "Entity attribute is required");
-        }
-
         String sanitizedModel = sanitize(requireNonBlank(deviceEntry.getModel(), "Device model is required"));
         String sanitizedHaId = sanitize(requireNonBlank(deviceEntry.getHaId(), "Device haId is required"));
-        String sanitizedAttribute = sanitize(attributeKey);
+        String outputKey = outputKey(entity.getAttribute(), entity.getRename());
+        String identityKey = identityKey(entity);
         String deviceKey = sanitizedModel + "_" + sanitizedHaId;
-        String uniqueId = deviceKey + "_" + sanitizedAttribute;
-        String stateTopic = "rtl_433/devices/" + deviceKey + "/" + sanitizedAttribute + "/state";
-        return new EntityIdentifiers(component, uniqueId, deviceKey, sanitizedAttribute, stateTopic);
+        String uniqueId = deviceKey + "_" + identityKey;
+        String stateTopic = "rtl_433/devices/" + deviceKey + "/" + outputKey + "/state";
+        return new EntityIdentifiers(component, uniqueId, deviceKey, identityKey, stateTopic);
     }
 
     private int resolveQueueCapacity(Integer configuredCapacity) {
@@ -346,8 +364,9 @@ public class MqttService implements AutoCloseable {
 
     private MqttConnectOptions buildConnectOptions(Config.Mqtt config) {
         MqttConnectOptions options = new MqttConnectOptions();
+        options.setConnectionTimeout(4);
         options.setAutomaticReconnect(false);
-        options.setCleanSession(false);
+        options.setCleanSession(true);
         if (config.getUsername() != null && !config.getUsername().isBlank()) {
             options.setUserName(config.getUsername());
         }
@@ -387,50 +406,6 @@ public class MqttService implements AutoCloseable {
             pending.future.completeExceptionally(
                     new IllegalStateException("MQTT publisher stopped before sending message"));
         }
-    }
-
-    private void scheduleReconnect() {
-        synchronized (reconnectMonitor) {
-            if (reconnecting) {
-                return;
-            }
-            reconnecting = true;
-        }
-        Thread thread = new Thread(() -> {
-            LOGGER.info("MQTT reconnect loop started");
-            while (!clientConnected) {
-                try {
-                    LOGGER.info("Attempting MQTT reconnect...");
-                    if (!client.isConnected()) {
-                        client.reconnect();
-                    }
-                    for (int i = 0; i < 10 && !clientConnected; i++) {
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
-                    }
-                    if (clientConnected) {
-                        LOGGER.info("MQTT reconnect successful");
-                    }
-                } catch (MqttException e) {
-                    LOGGER.warn("MQTT reconnect attempt failed", e);
-                    try {
-                        Thread.sleep(2000);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-            }
-            synchronized (reconnectMonitor) {
-                reconnecting = false;
-            }
-        }, "mqtt-reconnect");
-        thread.setDaemon(true);
-        thread.start();
     }
 
     private CompletableFuture<Void> publish(String topic, MqttMessage message) {
@@ -525,15 +500,15 @@ public class MqttService implements AutoCloseable {
         private final String component;
         private final String uniqueId;
         private final String deviceKey;
-        private final String sanitizedAttribute;
+        private final String identityKey;
         private final String stateTopic;
 
-        EntityIdentifiers(String component, String uniqueId, String deviceKey, String sanitizedAttribute,
+        EntityIdentifiers(String component, String uniqueId, String deviceKey, String identityKey,
                 String stateTopic) {
             this.component = component;
             this.uniqueId = uniqueId;
             this.deviceKey = deviceKey;
-            this.sanitizedAttribute = sanitizedAttribute;
+            this.identityKey = identityKey;
             this.stateTopic = stateTopic;
         }
     }

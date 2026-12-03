@@ -40,8 +40,6 @@ public class ServiceStatusPublisher implements AutoCloseable {
     private final long heartbeatIntervalSeconds;
     private volatile boolean connected;
     private volatile boolean announced;
-    private final Object reconnectMonitor = new Object();
-    private volatile boolean reconnecting;
     private volatile ScheduledFuture<?> heartbeatTask;
 
     public ServiceStatusPublisher(Config.Mqtt config) throws MqttException {
@@ -49,6 +47,7 @@ public class ServiceStatusPublisher implements AutoCloseable {
         String brokerUrl = "tcp://" + config.getHost() + ":" + config.getPort();
         String clientId = "ha-auto-rtl433-status-" + UUID.randomUUID();
         this.client = new MqttClient(brokerUrl, clientId, new MemoryPersistence());
+        this.client.setTimeToWait(5000);
         this.connectOptions = buildOptions(config);
         this.heartbeatIntervalSeconds = resolveHeartbeatInterval(config.getAvailabilityHeartbeatSeconds());
         this.heartbeatExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -59,18 +58,7 @@ public class ServiceStatusPublisher implements AutoCloseable {
         this.client.setCallback(new MqttCallbackExtended() {
             @Override
             public void connectComplete(boolean reconnect, String serverURI) {
-                if (reconnect) {
-                    LOGGER.info("Service status publisher reconnected to MQTT broker");
-                    announced = false;
-                    publishOnline();
-                } else {
-                    LOGGER.info("Service status publisher connected to MQTT broker");
-                }
                 connected = true;
-                synchronized (reconnectMonitor) {
-                    reconnecting = false;
-                }
-                startHeartbeat();
             }
 
             @Override
@@ -78,7 +66,7 @@ public class ServiceStatusPublisher implements AutoCloseable {
                 LOGGER.warn("Service status publisher connection lost", cause);
                 stopHeartbeat();
                 connected = false;
-                scheduleReconnect();
+
             }
 
             @Override
@@ -92,6 +80,8 @@ public class ServiceStatusPublisher implements AutoCloseable {
             }
         });
     }
+
+    public boolean isConnected() { return client.isConnected(); }
 
     public synchronized void connect() throws MqttException {
         if (connected) {
@@ -170,6 +160,7 @@ public class ServiceStatusPublisher implements AutoCloseable {
 
     private MqttConnectOptions buildOptions(Config.Mqtt config) {
         MqttConnectOptions options = new MqttConnectOptions();
+        options.setConnectionTimeout(4);
         options.setAutomaticReconnect(false);
         options.setCleanSession(true);
         if (config.getUsername() != null && !config.getUsername().isBlank()) {
@@ -180,54 +171,6 @@ public class ServiceStatusPublisher implements AutoCloseable {
         }
         options.setWill(STATUS_TOPIC, OFFLINE_PAYLOAD, 1, true);
         return options;
-    }
-
-    private void scheduleReconnect() {
-        synchronized (reconnectMonitor) {
-            if (reconnecting) {
-                return;
-            }
-            reconnecting = true;
-        }
-        Thread thread = new Thread(() -> {
-            LOGGER.info("Service status reconnect loop started");
-            while (!connected) {
-                try {
-                    LOGGER.info("Attempting service status reconnect...");
-                    if (!client.isConnected()) {
-                        client.reconnect();
-                    }
-                    for (int i = 0; i < 10 && !connected; i++) {
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
-                    }
-                    if (connected) {
-                        LOGGER.info("Service status reconnect successful");
-                        synchronized (ServiceStatusPublisher.this) {
-                            announced = false;
-                            publishOnline();
-                        }
-                    }
-                } catch (MqttException e) {
-                    LOGGER.warn("Service status reconnect attempt failed", e);
-                    try {
-                        Thread.sleep(2000);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-            }
-            synchronized (reconnectMonitor) {
-                reconnecting = false;
-            }
-        }, "mqtt-status-reconnect");
-        thread.setDaemon(true);
-        thread.start();
     }
 
     private synchronized void startHeartbeat() {
