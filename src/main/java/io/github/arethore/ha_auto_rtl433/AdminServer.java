@@ -43,6 +43,10 @@ final class AdminServer implements AutoCloseable {
             headers.set("X-Content-Type-Options", "nosniff");
             headers.set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
             try { route(exchange); }
+            catch (InterruptedException ex) {
+                // Shutdown interrupts live requests waiting for readings or traffic.
+                Thread.currentThread().interrupt();
+            }
             catch (ConcurrentModificationException ex) { error(exchange, 409, ex.getMessage()); }
             catch (IllegalArgumentException ex) { error(exchange, 400, ex.getMessage()); }
             catch (Exception ex) {
