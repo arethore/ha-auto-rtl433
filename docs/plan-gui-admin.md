@@ -1,6 +1,6 @@
 # GUI d’administration de ha-auto-rtl433 — plan et passation
 
-**État au 30 novembre 2026** — GUI réalisée sur `feature/gui-admin` (implémentation `aca50a9`). Les quatre premiers lots et la partie MQTT du cinquième sont vérifiés. Il reste la confirmation de la continuité d’historique dans une installation Home Assistant réelle.
+**État au 3 décembre 2026.** La GUI et les correctifs de navigation et d’arrêt ont été vérifiés jusqu’au commit `45e8fe6`. La bascule en production a été effectuée. Le point de recette encore ouvert est la continuité de l’historique HA après le remplacement réel d’un ID radio.
 
 La GUI est en anglais. Son tableau s’adapte aux écrans mobiles. Les horodatages des réceptions et des publications utilisent la locale et le fuseau horaire du navigateur. Les libellés français ci-dessous décrivent les décisions de conception.
 
@@ -72,7 +72,7 @@ Cocher un lot après avoir vérifié son parcours. Lors de la passation, consign
 
 | Vérification | Résultat |
 | --- | --- |
-| Compilation Java 21 et `mvn package` | JAR autonome construit. 11 tests Maven réussis, dont la conservation des dernières valeurs, des commentaires YAML et des IDs avec zéros initiaux. |
+| Compilation Java 21 et `mvn package` | JAR autonome construit. 13 tests Maven réussis, dont la conservation des dernières valeurs, des commentaires YAML et des IDs avec zéros initiaux. |
 | Chromium sur bureau et émulation mobile (390 px) | Connexion, vues Sensors, Traffic et Administration, scan depuis zéro, Pause/Resume/Clear, aperçu de conversion, ajout manuel d’attribut, exposition du SNR et remplacement d’ID vérifiés avec des trames synthétiques. |
 | Types et classes | Dans Chromium, ajout d’un type et d’une classe en administration, présélection à partir de trames, sélection facultative de la classe et relecture après redémarrage du JAR. |
 | Langue et horodatages | Libellés anglais. Date de réception comparée au format natif du navigateur configuré en `de-DE` avec le fuseau `Europe/Berlin`. Le même formateur affiche les dates des mesures et des pushes. |
